@@ -1,0 +1,325 @@
+#include "gameui.hpp"
+#include <imgui.h>
+#include <backends/imgui_impl_opengl3.h>
+#include <cstdio>
+
+namespace {
+namespace ui = ImGui;
+const ImU32 ink = IM_COL32(13, 17, 37, 255), panel = IM_COL32(33, 40, 73, 255);
+const ImU32 gold = IM_COL32(255, 201, 97, 255), cream = IM_COL32(255, 243, 210, 255);
+const ImU32 mint = IM_COL32(108, 235, 194, 255), muted = IM_COL32(174, 190, 224, 255);
+float width() {
+    return ui::GetIO().DisplaySize.x;
+}
+float height() {
+    return ui::GetIO().DisplaySize.y;
+}
+
+void rect(float x, float y, float w, float h, ImU32 color) {
+    ui::GetWindowDrawList()->AddRectFilled({x, y}, {x + w, y + h}, color);
+}
+
+void text(float x, float y, const std::string& value, ImU32 color, float size = 18) {
+    ui::PushFont(nullptr, size);
+    ui::GetWindowDrawList()->AddText({roundf(x), roundf(y)}, color, value.c_str());
+    ui::PopFont();
+}
+
+void centered(float x, float y, const std::string& value, ImU32 color, float size = 18) {
+    ui::PushFont(nullptr, size);
+    ui::GetWindowDrawList()->AddText({roundf(x - ui::CalcTextSize(value.c_str()).x / 2), roundf(y)}, color,
+                                     value.c_str());
+    ui::PopFont();
+}
+
+bool button(const char* label, float x, float y, float w, float h, bool primary = false) {
+    ui::SetCursorScreenPos({x, y});
+    bool pressed = ui::InvisibleButton(label, {w, h}, ImGuiButtonFlags_EnableNav);
+    bool hover = ui::IsItemHovered() || ui::IsItemFocused();
+    if (ui::IsItemHovered())
+        ui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    bool down = ui::IsItemActive();
+    rect(x - 3, y - 3, w + 6, h + 9, ink);
+    rect(x, y + 4, w, h, primary ? IM_COL32(178, 93, 55, 255) : IM_COL32(39, 53, 96, 255));
+    if (down)
+        y += 4;
+    rect(x, y, w, h,
+         primary ? (hover ? cream : gold)
+                 : (hover ? IM_COL32(81, 104, 161, 255) : IM_COL32(55, 69, 117, 255)));
+    rect(x, y, w, 3, primary ? cream : (hover ? mint : IM_COL32(91, 109, 160, 255)));
+    float font = h >= 50 ? 24 : 17;
+    centered(x + w / 2, y + (h - font) / 2, label, primary ? ink : cream, font);
+    return pressed;
+}
+
+void backdrop() {
+    auto* draw = ui::GetWindowDrawList();
+    const auto dusk = IM_COL32(44, 55, 97, 255);
+    draw->AddRectFilledMultiColor({0, 0}, {width(), height()}, ink, ink, dusk, dusk);
+    for (int i = 1; i <= 86; ++i) {
+        int x = (i * 397) % GetScreenWidth(), y = (i * i * 31 + 73) % GetScreenHeight();
+        if (i % 9 == 0) {
+            rect(x - 3, y, 9, 3, muted);
+            rect(x, y - 3, 3, 9, muted);
+        } else
+            rect(x, y, 3, 3, IM_COL32(85, 104, 156, 255));
+    }
+}
+
+// Seven rows per letter. Draw at integer scale to keep the title crisp.
+void logo(float cx, float y, int scale) {
+    const int letters[][7] = {{31, 16, 16, 31, 1, 1, 31},   {14, 17, 17, 17, 17, 17, 14},
+                              {17, 18, 20, 24, 20, 18, 17}, {14, 17, 17, 17, 17, 17, 14},
+                              {30, 17, 17, 30, 17, 17, 30}, {14, 17, 17, 17, 17, 17, 14},
+                              {17, 17, 10, 4, 10, 17, 17}};
+    float x = roundf(cx - 20.5f * scale);
+    for (int layer = 2; layer >= 0; --layer)
+        for (int i = 0; i < 7; ++i)
+            for (int r = 0; r < 7; ++r)
+                for (int c = 0; c < 5; ++c)
+                    if (letters[i][r] & (16 >> c))
+                        rect(x + (6 * i + c) * scale, y + r * scale + layer * scale / 2, scale, scale,
+                             layer == 2   ? ink
+                             : layer == 1 ? IM_COL32(185, 88, 49, 255)
+                             : r < 4      ? cream
+                                          : gold);
+}
+
+void frame_input() {
+    auto& io = ui::GetIO();
+    io.DisplaySize = {float(GetScreenWidth()), float(GetScreenHeight())};
+    io.DeltaTime = std::max(GetFrameTime(), 0.0001f);
+    io.AddFocusEvent(IsWindowFocused());
+    auto mouse = GetMousePosition();
+    io.AddMousePosEvent(mouse.x, mouse.y);
+    for (int i = 0; i < 3; ++i)
+        io.AddMouseButtonEvent(i, IsMouseButtonDown(i));
+    io.AddMouseWheelEvent(0, GetMouseWheelMove());
+    const struct {
+        int key;
+        ImGuiKey imgui;
+    } keys[] = {{KEY_UP, ImGuiKey_UpArrow},     {KEY_DOWN, ImGuiKey_DownArrow},
+                {KEY_LEFT, ImGuiKey_LeftArrow}, {KEY_RIGHT, ImGuiKey_RightArrow},
+                {KEY_TAB, ImGuiKey_Tab},        {KEY_ENTER, ImGuiKey_Enter},
+                {KEY_SPACE, ImGuiKey_Space},    {KEY_LEFT_SHIFT, ImGuiMod_Shift}};
+    for (auto k : keys)
+        io.AddKeyEvent(k.imgui, IsKeyDown(k.key));
+    ImGui_ImplOpenGL3_NewFrame();
+    ui::NewFrame();
+}
+} // namespace
+
+GameUI::GameUI(const Atlas& atlas) : graphics(atlas) {
+    IMGUI_CHECKVERSION();
+    ui::CreateContext();
+    auto& io = ui::GetIO();
+    io.IniFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    auto& style = ui::GetStyle();
+    style.FontSizeBase = 18;
+    style.WindowBorderSize = 0;
+    style.WindowPadding = {0, 0};
+    style.Colors[ImGuiCol_Text] = ui::ColorConvertU32ToFloat4(cream);
+    style.Colors[ImGuiCol_Button] = ImColor(55, 69, 117);
+    style.Colors[ImGuiCol_ButtonHovered] = ImColor(81, 104, 161);
+    if (!ImGui_ImplOpenGL3_Init("#version 330"))
+        throw std::runtime_error("Cannot initialize ImGui renderer");
+}
+
+GameUI::~GameUI() {
+    ImGui_ImplOpenGL3_Shutdown();
+    ui::DestroyContext();
+}
+
+Command GameUI::home() {
+    float cx = width() / 2, cy = height() / 2;
+    int scale = std::max(1, std::min(16, int(std::min(width() / 50, height() / 64))));
+    logo(cx, cy - 24 * scale, scale);
+    int size = 10 * scale;
+    auto crate = [&](int id, float x, float y) {
+        auto src = graphics.sprite_rect(id);
+        float w = graphics.atlas_width(), h = graphics.atlas_height();
+        ui::GetWindowDrawList()->AddImage((ImTextureID)graphics.texture().id, {x, y}, {x + size, y + size},
+                                          {src.x / w, src.y / h},
+                                          {(src.x + src.width) / w, (src.y + src.height) / h});
+    };
+    auto* draw = ui::GetWindowDrawList();
+    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
+    crate(35, cx - size, cy - 10 * scale);
+    crate(37, cx, cy - 10 * scale);
+    crate(38, cx - size / 2, cy - 12 * scale);
+    crate(39, cx - size / 2, cy - 7 * scale);
+    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
+    float y = cy + 5 * scale;
+    if (button("New Game", cx - 148, y, 296, 54, true))
+        return Command::Browse;
+    if (button("Options", cx - 148, y + 72, 296, 54))
+        return Command::Options;
+    if (button("Exit", cx - 148, y + 144, 296, 54))
+        return Command::Exit;
+    return Command::None;
+}
+
+Command GameUI::options() {
+    float x = width() / 2, y = height() / 2;
+    centered(x, y - 192, "Options", gold, 32);
+    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 116, 320, 50))
+        follow = !follow;
+    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 48, 320, 50))
+        stats = !stats;
+    centered(x, y + 38, "WASD   Move     /     Shift   Run     /     R   Restart", cream);
+    centered(x, y + 68, "Drag   Pan     /     Wheel   Zoom     /     Right click   Center", muted);
+    return button("Back", x - 100, y + 140, 200, 44, true) ? Command::Home : Command::None;
+}
+
+Command GameUI::levels(const LevelLibrary& library) {
+    float cx = width() / 2, w = std::min(width() - 64, 680.f);
+    centered(cx, 40, "Choose a level", gold, 34);
+    rect(cx - w / 2 - 16, 86, w + 32, height() - 208, panel);
+    ui::SetCursorScreenPos({cx - w / 2, 102});
+    Command result = Command::None;
+    ui::BeginChild("library", {w, height() - 240});
+    for (auto& message : library.errors)
+        ui::TextWrapped("%s", message.c_str());
+    for (usize i = 0; i < library.sets.size(); ++i) {
+        const auto& set = library.sets[i];
+        ui::PushID(int(i));
+        ui::TextColored(ImColor(mint), "%s    /    %s", set.name.c_str(), set.author.c_str());
+        ui::TextWrapped("%s", set.description.c_str());
+        ui::Dummy({0, 8});
+        for (const auto& level : set.levels) {
+            ui::PushID(int(level.id));
+            std::string tag = !level.valid        ? "Disabled"
+                              : !level.playable() ? "Unsupported goal"
+                              : level.timeout     ? std::to_string(level.timeout) + " sec"
+                                                  : "No time limit";
+            std::string label = std::to_string(level.id + 1) + "    " + level.name + "      /      " + tag;
+            ui::BeginDisabled(!level.playable());
+            if (ui::Button(label.c_str(), {-1, 54})) {
+                setIndex = i;
+                levelIndex = level.id;
+                result = Command::Load;
+            }
+            ui::EndDisabled();
+            ui::TextWrapped("%s", level.description.c_str());
+            ui::Dummy({0, 14});
+            ui::PopID();
+        }
+        ui::PopID();
+    }
+    ui::EndChild();
+    ui::SetCursorScreenPos({cx - w / 2, height() - 126});
+    ui::PushTextWrapPos(cx + w / 2);
+    ui::TextColored(ImColor(gold), "%s", error.c_str());
+    ui::PopTextWrapPos();
+    if (button("Back", cx - 90, height() - 72, 180, 40))
+        result = Command::Home;
+    return result;
+}
+
+Command GameUI::hud(const Puzzle& p) {
+    float w = width(), h = height();
+    rect(0, 0, w, 64, panel);
+    rect(0, 62, w, 3, ink);
+    rect(0, h - 67, w, 67, panel);
+    rect(0, h - 67, w, 3, ink);
+    auto* draw = ui::GetWindowDrawList();
+    draw->PushClipRect({0, 0}, {w - 516, 60}, true);
+    text(18, 20, p.info.name, gold, 22);
+    draw->PopClipRect();
+    char clock[64];
+    int seconds = p.info.timeout ? int(ceil(p.info.timeout - p.elapsed)) : int(p.elapsed);
+    snprintf(clock, sizeof(clock), "%s %02d:%02d", p.info.timeout ? "Left" : "Time", seconds / 60,
+             seconds % 60);
+    text(w - 505, 22, "Moves " + std::to_string(p.moves), cream);
+    text(w - 382, 22, clock, p.info.timeout && seconds < 15 ? gold : cream);
+    if (button("Restart", w - 230, 12, 104, 36) || IsKeyPressed(KEY_R))
+        return Command::Restart;
+    if (button("Menu", w - 110, 12, 92, 36))
+        return Command::Home;
+    text(18, h - 43, "Targets " + std::to_string(p.matched) + "/" + std::to_string(p.targets()), cream);
+    const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
+    const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), mint, IM_COL32(100, 202, 255, 255), gold, cream};
+    int count = 0;
+    for (auto& c : p.colors)
+        if (c.targets || c.gates)
+            ++count;
+    float x = 148;
+    for (int i = 0; i < 5; ++i) {
+        auto& c = p.colors[i];
+        if (!c.targets && !c.gates)
+            continue;
+        text(x, h - 55,
+             std::string(names[i]) + " " + std::to_string(c.matched) + "/" + std::to_string(c.targets),
+             colors[i], 16);
+        text(x, h - 32,
+             !c.gates            ? "No gate"
+             : c.gates == c.open ? "Gate open"
+             : c.open            ? "Partial"
+                                 : "Closed",
+             muted, 15);
+        x += std::min(138.f, (w - 266) / count);
+    }
+    if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36) || IsKeyPressed(KEY_H))
+        hint = !hint;
+    if (hint) {
+        rect(0, h - 136, w, 69, ink);
+        ui::SetCursorScreenPos({20, h - 124});
+        ui::PushTextWrapPos(w - 20);
+        ui::TextWrapped("%s", p.info.hint.empty() ? p.info.description.c_str() : p.info.hint.c_str());
+        ui::PopTextWrapPos();
+    }
+    if (stats)
+        text(16, 78,
+             std::to_string(GetFPS()) + " FPS" + (p.world.batch_statics_debug() ? "  F9 reference" : ""),
+             cream);
+    if (p.solved || p.expired) {
+        rect(0, 65, w, h - 132, IM_COL32(12, 16, 36, 165));
+        float cx = w / 2, cy = h / 2;
+        rect(cx - 212, cy - 108, 424, 218, ink);
+        rect(cx - 208, cy - 104, 416, 208, panel);
+        centered(cx, cy - 73, p.solved ? "Level clear!" : "Time's up", gold, 32);
+        centered(cx, cy - 22, std::to_string(p.moves) + " moves", cream);
+        if (button(p.solved ? "Continue" : "Retry", cx - 170, cy + 30, 160, 44, true))
+            return p.solved ? Command::Next : Command::Restart;
+        if (button("Levels", cx + 10, cy + 30, 160, 44))
+            return Command::Browse;
+    }
+    return Command::None;
+}
+
+Command GameUI::draw(const LevelLibrary& library, const Puzzle* puzzle) {
+    rlDrawRenderBatchActive();
+    frame_input();
+    ui::SetNextWindowPos({0, 0});
+    ui::SetNextWindowSize({width(), height()});
+    const char* pages[] = {"Main", "Levels", "Options", "Game"};
+    ui::Begin(pages[int(screen)], nullptr,
+              ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
+                  ImGuiWindowFlags_NoScrollWithMouse);
+    if (screen != Screen::Play)
+        backdrop();
+    Command command = Command::None;
+    switch (screen) {
+    case Screen::Main:
+        command = home();
+        break;
+    case Screen::Options:
+        command = options();
+        break;
+    case Screen::Levels:
+        command = levels(library);
+        break;
+    case Screen::Play:
+        command = hud(*puzzle);
+        break;
+    }
+    if (IsKeyPressed(KEY_ESCAPE) && screen != Screen::Main)
+        command = Command::Home;
+    ui::End();
+    ui::Render();
+    ImGui_ImplOpenGL3_RenderDrawData(ui::GetDrawData());
+    SetMouseCursor(ui::GetMouseCursor() == ImGuiMouseCursor_Hand ? MOUSE_CURSOR_POINTING_HAND
+                                                                 : MOUSE_CURSOR_DEFAULT);
+    return command;
+}

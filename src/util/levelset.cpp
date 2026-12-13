@@ -1,0 +1,88 @@
+#include "levelset.hpp"
+#include "util.hpp"
+
+namespace {
+using Section = inipp::Ini<char>::Section;
+
+std::string required(const Section& fields, const std::string& key) {
+    auto entry = fields.find(key);
+    if (entry == fields.end() || entry->second.empty())
+        throw std::runtime_error("Missing " + key);
+    return entry->second;
+}
+
+usize number(const Section& fields, const std::string& key) {
+    auto text = required(fields, key);
+    if (text.size() > 9 || text.find_first_not_of("0123456789") != std::string::npos)
+        throw std::runtime_error("Invalid " + key);
+    return std::stoul(text);
+}
+} // namespace
+
+LevelSet LevelSet::read(const std::string& directory) {
+    std::ifstream file(directory + "/levelset.ini");
+    if (!file)
+        throw std::runtime_error("Cannot open levelset.ini");
+    inipp::Ini<char> ini;
+    ini.parse(file);
+    if (!ini.errors.empty())
+        throw std::runtime_error("Bad INI entry: " + ini.errors.front());
+    auto& header = ini.sections["Set.Overview"];
+    if (number(header, "LEVELSET_FORMAT") || number(header, "LEVELSET_FORMAT_REV") ||
+        required(header, "LEVELSET_RULESET") != "sokoban")
+        throw std::runtime_error("Expected Sokoban format 0.0");
+    LevelSet set;
+    set.name = required(header, "LEVELSET_NAME");
+    set.author = header["LEVELSET_AUTHOR"];
+    set.description = header["LEVELSET_DESCRIPTION"];
+    const usize count = number(header, "LEVELSET_COUNT");
+    if (!count || count + 1 > ini.sections.size())
+        throw std::runtime_error("Missing level sections");
+    for (usize i = 0; i < count; ++i) {
+        auto& section = ini.sections["Set.Levels." + std::to_string(i)];
+        LevelInfo level;
+        level.id = number(section, "LEVEL_ID");
+        level.name = required(section, "LEVEL_NAME");
+        level.description = section["LEVEL_DESCRIPTION"];
+        level.hint = section["LEVEL_HINT"];
+        level.type = required(section, "LEVEL_COMPLETE_TYPE");
+        level.timeout = number(section, "LEVEL_COMPLETE_TIMEOUT_S");
+        level.width = number(section, "LEVEL_WIDTH");
+        level.height = number(section, "LEVEL_HEIGHT");
+        level.x = number(section, "LEVEL_PLAYER_X");
+        level.y = number(section, "LEVEL_PLAYER_Y");
+        auto valid = required(section, "LEVEL_VALID");
+        level.valid = valid == "true" || valid == "1";
+        auto data = required(section, "LEVEL_DATA");
+        if ((!level.valid && valid != "false" && valid != "0") || level.id != i || level.x >= level.width ||
+            level.y >= level.height || level.width > 1048576 / level.height || data.front() == '/' ||
+            data.find("..") != std::string::npos)
+            throw std::runtime_error("Invalid settings for " + level.name);
+        level.path = directory + "/" + data;
+        set.levels.push_back(level);
+    }
+    return set;
+}
+
+void LevelLibrary::scan(const std::string& root) {
+    sets.clear();
+    errors.clear();
+    std::vector<std::string> dirs;
+    auto files = LoadDirectoryFiles(root.c_str());
+    for (unsigned i = 0; i < files.count; ++i) {
+        std::string dir = files.paths[i];
+        if (FileExists((dir + "/levelset.ini").c_str()))
+            dirs.push_back(dir);
+    }
+    UnloadDirectoryFiles(files);
+    std::sort(dirs.begin(), dirs.end());
+    for (const auto& dir : dirs) {
+        try {
+            sets.push_back(LevelSet::read(dir));
+        } catch (const std::exception& e) {
+            errors.push_back(dir + " - " + e.what());
+        }
+    }
+    if (dirs.empty())
+        errors.push_back("No levelsets found in " + root);
+}

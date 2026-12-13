@@ -56,3 +56,41 @@ LEVEL_PLAYER_X = 1
 LEVEL_PLAYER_Y = 1
 LEVEL_DATA = level2.bin
 ```
+## Playing a levelset
+
+The starter set in `first_steps/` is a working example. Put a directory with
+`levelset.ini` and its data files under `static/levels/` and run `./build.sh`
+from the project root. For a running build, add the directory under
+`build/levels/` instead. New Game rescans the installation each time.
+The example above illustrates the format. Its gem and disabled entries are
+unavailable in this build.
+
+Use format 0, revision 0, ruleset `sokoban` and consecutive IDs starting at
+zero. Set `LEVEL_VALID = true` and `LEVEL_COMPLETE_TYPE = box` to enable play.
+A timeout of zero gives unlimited time. A positive value counts down in
+seconds. The level description appears in the picker and the hint appears
+when pressing H.
+
+Save the board with `WorldSerializer::save` using the same build architecture
+as the game. The binary stores native dimensions and cereal tile stacks,
+a checksum and Zstandard compression. The area may contain at most 1,048,576
+cells. The width and height must agree with the descriptor. Leave the player
+out of the binary. The zero-based spawn must be empty or walkable.
+
+### Tiles and gates
+
+Use graphics atlas 0. Within each range below, the order is red, green,
+blue, yellow, then plain.
+
+| Tile IDs | Meaning |
+| --- | --- |
+| 35–39 | Movable crates |
+| 40–44 | Target shadows |
+| 45–49 | Raised metal gates |
+| 50–54 | Lowered metal gates |
+
+A crate already on a shadow uses two tiers with the shadow first. Every
+shadow must hold a crate of its own color to finish. All matching gates
+lower together when every shadow of their color is filled correctly.
+If a match is broken, each occupied gate waits until clear before rising.
+Gates without a corresponding shadow retain their initial state.

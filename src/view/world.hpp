@@ -176,6 +176,7 @@ struct WorldElement {
 };
 
 struct WorldTransition {
+    static constexpr u8 GATE_STEPS = 5;
     WorldElement elem;
     WorldElement on_end;
     usize end_x, end_y;
@@ -236,6 +237,7 @@ private:
     // can be A/B compared.
     mutable bool batch_statics_debug_ = false;
 
+    void draw_transition(const WorldTransition& t) const;
     void draw_tile_stack(const WorldElement& elem, f32_2 position) const;
 
 public:

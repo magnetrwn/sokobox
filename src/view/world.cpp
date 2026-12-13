@@ -21,6 +21,26 @@ void World::draw_tile_stack(const WorldElement& elem, f32_2 position) const {
     }
 }
 
+void World::draw_transition(const WorldTransition& t) const {
+    const int tile = t.elem.stacked_tiles[0];
+    if (t.elem.tileset[0] != 0 || tile < 45 || tile >= 50) {
+        draw_tile_stack(t.elem, t.position);
+        return;
+    }
+    // Compress the raised gate toward its base, leaving the threshold visible.
+    const bool lowering = t.on_end.stacked_tiles[0] >= 50;
+    float height = float(t.anim_steps_left) / WorldTransition::GATE_STEPS;
+    if (!lowering) height = 1 - height;
+    iso.draw_tile(0, tile + 5, t.position);
+    if (height <= 0) return;
+    const auto& atlas = iso.atlas_ref(0);
+    auto pos = iso.to_isometric(t.position.x, t.position.y, 0);
+    float scale = iso.tile_scale(0);
+    atlas.draw(tile, f32_4{pos.x + iso.get_position().x,
+        pos.y + iso.get_position().y + (1-height) * scale * atlas.tile_size().y,
+        scale, scale * height});
+}
+
 void World::draw() const {
     // Rebuild + re-upload the static cache only when it is dirty (TODO 3.5):
     // world mutations, animation steps, zoom changes and the first frame. A
@@ -48,7 +68,7 @@ void World::draw() const {
                 for (const WorldTransition& tran : tile_transitions)
                     if (static_cast<i64>(tran.position.x + 0.5f) == x
                         and static_cast<i64>(tran.position.y + 0.5f) == y)
-                        draw_tile_stack(tran.elem, tran.position);
+                        draw_transition(tran);
             }
         return;
     }
@@ -132,7 +152,7 @@ void World::draw() const {
                 flush_run();
                 if (in_raw) { cache_.end_raw_draw(); in_raw = false; }
                 for (usize i = range_begin; i < range_end; ++i)
-                    draw_tile_stack(draw_cells[i].t->elem, draw_cells[i].t->position);
+                    draw_transition(*draw_cells[i].t);
             }
         }
 

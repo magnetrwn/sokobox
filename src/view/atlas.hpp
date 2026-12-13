@@ -18,7 +18,7 @@ private:
     }
 
     usize max_sprites() const {
-        return atlas.width / tsize.x * atlas.height / tsize.y;
+        return static_cast<usize>(atlas.width / tsize.x) * static_cast<usize>(atlas.height / tsize.y);
     }
 
 public:
