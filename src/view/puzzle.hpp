@@ -19,7 +19,7 @@ class Puzzle {
     usize moves = 0, matched = 0;
     double elapsed = 0;
     bool solved = false, expired = false;
-    Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged);
+    Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged, const World* preview = nullptr);
     usize targets() const { return shadows.size(); }
     void input();
     void tick();

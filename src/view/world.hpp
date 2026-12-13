@@ -81,7 +81,7 @@ struct WorldElement {
 
     // TODO: turn to "in set" when refactoring to avoid magic
     bool is_player(usize idx = 0) const {
-        return tileset[idx] == 3;
+        return tileset[idx] == IsometricView::PLAYER_ATLAS;
     }
 
     // TODO: turn to "in set" when refactoring to avoid magic

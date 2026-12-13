@@ -98,22 +98,43 @@ void frame_input() {
     const struct {
         int key;
         ImGuiKey imgui;
-    } keys[] = {{KEY_UP, ImGuiKey_UpArrow},     {KEY_DOWN, ImGuiKey_DownArrow},
-                {KEY_LEFT, ImGuiKey_LeftArrow}, {KEY_RIGHT, ImGuiKey_RightArrow},
-                {KEY_TAB, ImGuiKey_Tab},        {KEY_ENTER, ImGuiKey_Enter},
-                {KEY_SPACE, ImGuiKey_Space},    {KEY_LEFT_SHIFT, ImGuiMod_Shift}};
+    } keys[] = {{KEY_UP, ImGuiKey_UpArrow},
+                {KEY_DOWN, ImGuiKey_DownArrow},
+                {KEY_LEFT, ImGuiKey_LeftArrow},
+                {KEY_RIGHT, ImGuiKey_RightArrow},
+                {KEY_TAB, ImGuiKey_Tab},
+                {KEY_ENTER, ImGuiKey_Enter},
+                {KEY_SPACE, ImGuiKey_Space},
+                {KEY_HOME, ImGuiKey_Home},
+                {KEY_END, ImGuiKey_End},
+                {KEY_BACKSPACE, ImGuiKey_Backspace},
+                {KEY_DELETE, ImGuiKey_Delete},
+                {KEY_A, ImGuiKey_A},
+                {KEY_C, ImGuiKey_C},
+                {KEY_V, ImGuiKey_V},
+                {KEY_X, ImGuiKey_X},
+                {KEY_S, ImGuiKey_S},
+                {KEY_Z, ImGuiKey_Z},
+                {KEY_Y, ImGuiKey_Y}};
     for (auto k : keys)
         io.AddKeyEvent(k.imgui, IsKeyDown(k.key));
+    io.AddKeyEvent(ImGuiMod_Ctrl, IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL));
+    io.AddKeyEvent(ImGuiMod_Shift, IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT));
+    for (int c = GetCharPressed(); c; c = GetCharPressed())
+        io.AddInputCharacter(c);
     ImGui_ImplOpenGL3_NewFrame();
     ui::NewFrame();
 }
 } // namespace
 
-GameUI::GameUI(const Atlas& atlas) : graphics(atlas) {
+GameUI::GameUI(const Atlas& atlas, Editor& editor) : graphics(atlas), editor(editor) {
     IMGUI_CHECKVERSION();
     ui::CreateContext();
     auto& io = ui::GetIO();
     io.IniFilename = nullptr;
+    auto& platform = ui::GetPlatformIO();
+    platform.Platform_GetClipboardTextFn = [](ImGuiContext*) { return GetClipboardText(); };
+    platform.Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) { SetClipboardText(text); };
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     auto& style = ui::GetStyle();
     style.FontSizeBase = 18;
@@ -151,11 +172,13 @@ Command GameUI::home() {
     crate(39, cx - size / 2, cy - 7 * scale);
     draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
     float y = cy + 5 * scale;
-    if (button("New Game", cx - 148, y, 296, 54, true))
+    if (button("New Game", cx - 228, y, 218, 54, true))
         return Command::Browse;
-    if (button("Options", cx - 148, y + 72, 296, 54))
+    if (button("Level Editor", cx + 10, y, 218, 54))
+        return Command::Edit;
+    if (button("Options", cx - 228, y + 72, 218, 54))
         return Command::Options;
-    if (button("Exit", cx - 148, y + 144, 296, 54))
+    if (button("Exit", cx + 10, y + 72, 218, 54))
         return Command::Exit;
     return Command::None;
 }
@@ -235,8 +258,8 @@ Command GameUI::hud(const Puzzle& p) {
     text(w - 382, 22, clock, p.info.timeout && seconds < 15 ? gold : cream);
     if (button("Restart", w - 230, 12, 104, 36) || IsKeyPressed(KEY_R))
         return Command::Restart;
-    if (button("Menu", w - 110, 12, 92, 36))
-        return Command::Home;
+    if (button(testing ? "Editor" : "Menu", w - 110, 12, 92, 36))
+        return testing ? Command::Edit : Command::Home;
     text(18, h - 43, "Targets " + std::to_string(p.matched) + "/" + std::to_string(p.targets()), cream);
     const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
     const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), mint, IM_COL32(100, 202, 255, 255), gold, cream};
@@ -280,10 +303,14 @@ Command GameUI::hud(const Puzzle& p) {
         rect(cx - 208, cy - 104, 416, 208, panel);
         centered(cx, cy - 73, p.solved ? "Level clear!" : "Time's up", gold, 32);
         centered(cx, cy - 22, std::to_string(p.moves) + " moves", cream);
-        if (button(p.solved ? "Continue" : "Retry", cx - 170, cy + 30, 160, 44, true))
-            return p.solved ? Command::Next : Command::Restart;
-        if (button("Levels", cx + 10, cy + 30, 160, 44))
-            return Command::Browse;
+        ui::PushID("level-result");
+        const bool primary = button(p.solved && !testing ? "Continue" : "Retry", cx - 170, cy + 30, 160, 44, true);
+        const bool leave = button(testing ? "Editor" : "Levels", cx + 10, cy + 30, 160, 44);
+        ui::PopID();
+        if (primary)
+            return p.solved && !testing ? Command::Next : Command::Restart;
+        if (leave)
+            return testing ? Command::Edit : Command::Browse;
     }
     return Command::None;
 }
@@ -293,11 +320,11 @@ Command GameUI::draw(const LevelLibrary& library, const Puzzle* puzzle) {
     frame_input();
     ui::SetNextWindowPos({0, 0});
     ui::SetNextWindowSize({width(), height()});
-    const char* pages[] = {"Main", "Levels", "Options", "Game"};
+    const char* pages[] = {"Main", "Levels", "Options", "Game", "Editor"};
     ui::Begin(pages[int(screen)], nullptr,
               ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
                   ImGuiWindowFlags_NoScrollWithMouse);
-    if (screen != Screen::Play)
+    if (screen != Screen::Play && screen != Screen::Edit)
         backdrop();
     Command command = Command::None;
     switch (screen) {
@@ -310,12 +337,20 @@ Command GameUI::draw(const LevelLibrary& library, const Puzzle* puzzle) {
     case Screen::Levels:
         command = levels(library);
         break;
+    case Screen::Edit: {
+        auto action = editor.draw();
+        if (action == Editor::Action::Home)
+            command = Command::Home;
+        if (action == Editor::Action::Test)
+            command = Command::Test;
+        break;
+    }
     case Screen::Play:
         command = hud(*puzzle);
         break;
     }
-    if (IsKeyPressed(KEY_ESCAPE) && screen != Screen::Main)
-        command = Command::Home;
+    if (IsKeyPressed(KEY_ESCAPE) && screen != Screen::Main && screen != Screen::Edit)
+        command = testing ? Command::Edit : Command::Home;
     ui::End();
     ui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ui::GetDrawData());

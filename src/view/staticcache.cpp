@@ -190,7 +190,7 @@ void StaticTileCache::emit_quad(usize atlas_idx, usize sprite_idx,
     const f32 tscale = iso.tile_scale(atlas_idx);
 
     // Top-left screen position (without camera).
-    f32_2 iso_pos = iso.to_isometric(gx, gy, atlas_idx);
+    f32_2 iso_pos = iso.sprite_origin(gx, gy, atlas_idx);
     float px = std::round(iso_pos.x);
     float py = std::round(iso_pos.y);
     float sx = std::round(tsize.x * tscale);

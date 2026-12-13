@@ -94,3 +94,16 @@ shadow must hold a crate of its own color to finish. All matching gates
 lower together when every shadow of their color is filled correctly.
 If a match is broken, each occupied gate waits until clear before rising.
 Gates without a corresponding shadow retain their initial state.
+
+## Editor saves
+
+**Level Editor** writes an INI descriptor and compressed boards into a new
+`custom_N` directory in the same library used by **New Game**. The first
+save of an imported set creates a separate copy. Keep the hidden
+`.sokobox-editor` marker with a set to edit it in place. To distribute a
+copy, include the descriptor and the files named by its `LEVEL_DATA`
+entries. The marker is optional for playing.
+
+Saving alternates between two groups of board files. The editor reads each
+new binary back with `WorldSerializer::load` before replacing the descriptor.
+The previous descriptor remains usable if a board fails to save.

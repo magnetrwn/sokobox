@@ -20,6 +20,28 @@ The player can move along the xy plane provided by the isometric view using the 
 
 It is also possible to zoom the camera in and out with the scroll wheel, move the camera by moving the mouse while holding `LMB`, or reset it with `RMB`.
 
+## Level Editor
+
+Choose **Level Editor** from the main menu. The two previews share the same board. **Iso** shows the game perspective and **2D** separates the tiles for precise editing.
+
+| Control | Action |
+| --- | --- |
+| Left click or drag | Paint the selected block |
+| Right click or drag | Remove the top block or player |
+| Mouse wheel / middle drag | Zoom at the pointer / pan |
+| Fit | Reset the preview |
+| Ctrl+Z / Ctrl+Y | Undo / redo a stroke or resize on the current board |
+| Ctrl+S | Save the whole set |
+| Test / Escape | Play a copy of the current level / return to editing |
+
+The player starts in the center. Select **Player start** and click to move it. Paint a crate on a shadow to start with the crate in place. Erasing that crate reveals the shadow. Scroll the block palette for more walls.
+
+Use **+** beside the level selector to add a board. **Settings** edits the set name, author, descriptions, level name, hint, board dimensions, time limit and availability. Apply changes before saving. Shrinking a board crops the right and bottom edges. Undo history resets when changing levels.
+
+**Open** loads all the levels in a box set. Bundled and imported sets open as copies. **Save** creates a folder such as `levels/custom_1/` in the running installation. Reopening an editor-created set updates that folder. Each board needs a player start. Boards without shadows are saved disabled. Add a shadow and enable them in Settings to play them from **New Game**.
+
+Menu keeps the workspace in memory until exit. Save before quitting. When running from `build/`, back up your `build/levels/custom_*/` folders before cleaning the build directory.
+
 ## Game Renderer
 
 The game is made using Raylib, which is provided to this project as a prebuilt static library (`lib/raylib/lib/libraylib.a`) along with its public headers (`lib/raylib/include`), so no submodule or system Raylib installation is required. The isometric view uses a cached OpenGL tile buffer, and various sprite atlases are loaded to provide the world elements and transitions.
@@ -38,14 +60,13 @@ Serialization is handled via the `cereal` and `bxzstr` libraries, for serializin
 
 ## UI and tests
 
-The game uses the Dear ImGui core and OpenGL 3 renderer in `src/extern/imgui`. Raylib provides window and input events. No separate ImGui installation is needed. The menu uses the game atlas, a pixel title and built-in ImGui text.
+The game uses the Dear ImGui core and OpenGL 3 renderer and C++ string input helpers in `src/extern/imgui`. Raylib provides window and input events. No separate ImGui installation is needed. The menu uses the game atlas, a pixel title and built-in ImGui text.
 
-Run `tests/run_push_test.sh` with an X display or `xvfb-run -a tests/run_push_test.sh` for the starter puzzles, level loading, collision and rendering checks.
+Run `tests/run_push_test.sh` with an X display or `xvfb-run -a tests/run_push_test.sh` for the starter puzzles, level loading, editor round trips, collision and rendering checks.
 
 ## Ongoing Work
 
 + Add collectible objectives
-+ Add level editor
 + Add main levelset (porting standard microban levels and xye microban levels)
 + Isometric view rotation
 + Sound effects and BGM

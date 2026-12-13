@@ -1,20 +1,22 @@
 #pragma once
-#include "puzzle.hpp"
+#include "editor.hpp"
 
-enum class Screen { Main, Levels, Options, Play };
-enum class Command { None, Browse, Load, Exit, Home, Options, Restart, Next };
+enum class Screen { Main, Levels, Options, Play, Edit };
+enum class Command { None, Browse, Load, Exit, Home, Options, Restart, Next, Edit, Test };
 
 class GameUI {
     const Atlas& graphics;
+    Editor& editor;
     Command home();
     Command options();
     Command levels(const LevelLibrary& library);
     Command hud(const Puzzle& puzzle);
 
   public:
-    explicit GameUI(const Atlas& graphics);
+    explicit GameUI(const Atlas& graphics, Editor& editor);
     ~GameUI();
     Screen screen = Screen::Main;
+    bool testing = false;
     bool follow = true, stats = false, hint = false;
     usize setIndex = 0, levelIndex = 0;
     std::string error;

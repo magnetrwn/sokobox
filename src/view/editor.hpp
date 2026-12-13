@@ -1,0 +1,54 @@
+#pragma once
+#include "puzzle.hpp"
+#include <memory>
+
+class Editor {
+    struct Snapshot {
+        usize w, h, x, y;
+        std::vector<WorldElement> cells;
+    };
+    IsometricView& iso;
+    MergedTexture& merged;
+    std::vector<std::unique_ptr<World>> boards;
+    std::vector<Snapshot> history, future;
+    std::string directory;
+    bool writeB = false;
+    usize current = 0;
+    Snapshot snapshot() const;
+    void restore(const Snapshot& state);
+    void checkpoint();
+
+    enum class Page { Board, Settings, Open, Confirm, Delete };
+    Page page = Page::Board;
+    LevelLibrary library;
+    int brush = 35, stroke = -1, lastCell = -1;
+    float zoom = 1;
+    f32_2 pan = {};
+    bool diamond = true, dirty = false;
+    std::string status;
+    LevelSet draft;
+    int newWidth = 0, newHeight = 0, timeout = 0;
+    void palette();
+    void preview();
+    void settings();
+    void picker();
+    void reset_view();
+    void select(usize index);
+    void new_set();
+
+  public:
+    LevelSet set;
+    Editor(IsometricView& iso, MergedTexture& merged);
+    LevelInfo& level() { return set.levels[current]; }
+    World& board() { return *boards[current]; }
+    void add_level(usize width, usize height);
+    void resize(usize width, usize height);
+    void remove_level();
+    void paint(usize x, usize y, int tile, bool startStroke = true);
+    void undo(bool redo = false);
+    void open(const LevelSet& source);
+    void save(const std::string& root);
+    void notify(const std::string& message) { status = message; }
+    enum class Action { None, Home, Test };
+    Action draw();
+};

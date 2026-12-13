@@ -17,6 +17,7 @@ struct LevelSet {
 };
 
 struct LevelLibrary {
+    static const char* root() { return DirectoryExists("levels") ? "levels" : "static/levels"; }
     std::vector<LevelSet> sets;
     std::vector<std::string> errors;
     void scan(const std::string& root);

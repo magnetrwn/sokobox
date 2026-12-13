@@ -1,11 +1,15 @@
 #include "puzzle.hpp"
 #include "serializer.hpp"
 
-Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged)
-    : info(level), world(0, 0, iso, merged), player(world) {
+Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged, const World* preview)
+    : info(level), world(preview ? preview->width() : 0, preview ? preview->height() : 0, iso, merged),
+      player(world) {
     if (!info.playable())
         throw std::runtime_error("Unsupported level");
-    WorldSerializer::load(info.path, world);
+    if (preview)
+        std::copy_n(preview->data(), preview->size(), world.data());
+    else
+        WorldSerializer::load(info.path, world);
     if (world.width() != info.width || world.height() != info.height ||
         world.size() != info.width * info.height || world.is_oob(info.x, info.y))
         throw std::runtime_error("Board dimensions disagree with levelset.ini");

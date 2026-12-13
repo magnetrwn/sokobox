@@ -1,0 +1,276 @@
+#include "editor.hpp"
+#include "serializer.hpp"
+#include <cerrno>
+#include <cstdio>
+#include <sys/stat.h>
+
+Editor::Editor(IsometricView& view, MergedTexture& atlas) : iso(view), merged(atlas) {
+    new_set();
+}
+
+void Editor::new_set() {
+    directory.clear();
+    writeB = false;
+    boards.clear();
+    set = LevelSet{};
+    set.name = "My puzzles";
+    add_level(9, 7);
+    dirty = false;
+    status = "Choose a block, then click the board.";
+}
+
+void Editor::reset_view() {
+    zoom = 1;
+    pan = {};
+    stroke = lastCell = -1;
+}
+
+void Editor::select(usize index) {
+    current = index;
+    history.clear();
+    future.clear();
+    reset_view();
+    page = Page::Board;
+    status.clear();
+}
+
+void Editor::add_level(usize width, usize height) {
+    usize id = boards.size();
+    LevelInfo info{};
+    info.id = id;
+    info.type = "box";
+    info.name = "Puzzle " + std::to_string(id + 1);
+    info.width = width;
+    info.height = height;
+    info.x = width / 2;
+    info.y = height / 2;
+    info.valid = true;
+    set.levels.push_back(info);
+    boards.emplace_back(new World(width, height, iso, merged));
+    select(id);
+    dirty = true;
+}
+
+void Editor::remove_level() {
+    if (boards.size() <= 1)
+        return;
+    boards.erase(boards.begin() + current);
+    set.levels.erase(set.levels.begin() + current);
+    for (usize i = current; i < boards.size(); ++i)
+        set.levels[i].id = i;
+    select(std::min(current, boards.size() - 1));
+    dirty = true;
+}
+
+Editor::Snapshot Editor::snapshot() const {
+    const auto& info = set.levels[current];
+    const auto& world = *boards[current];
+    return {info.width, info.height, info.x, info.y,
+            std::vector<WorldElement>(world.data(), world.data() + world.size())};
+}
+
+void Editor::checkpoint() {
+    // Limit both the number of strokes and memory for large imported boards.
+    usize bytes = 0;
+    history.push_back(snapshot());
+    for (usize i = history.size(); i > 0; --i) {
+        bytes += history[i - 1].cells.size() * sizeof(WorldElement);
+        if (bytes > 32 * 1024 * 1024 || history.size() - i >= 50) {
+            history.erase(history.begin(), history.begin() + i);
+            break;
+        }
+    }
+    future.clear();
+    status.clear();
+    dirty = true;
+}
+
+void Editor::restore(const Snapshot& state) {
+    auto& l = level();
+    if (l.width != state.w || l.height != state.h)
+        reset_view();
+    l.width = state.w;
+    l.height = state.h;
+    l.x = state.x;
+    l.y = state.y;
+    boards[current].reset(new World(state.w, state.h, iso, merged));
+    std::copy(state.cells.begin(), state.cells.end(), board().data());
+    dirty = true;
+    status.clear();
+}
+
+void Editor::undo(bool redo) {
+    auto& from = redo ? future : history;
+    auto& to = redo ? history : future;
+    if (from.empty())
+        return;
+    to.push_back(snapshot());
+    restore(from.back());
+    from.pop_back();
+}
+
+void Editor::resize(usize width, usize height) {
+    if (!width || !height || width > 1048576 / height)
+        throw std::runtime_error("Invalid board size");
+    auto& l = level();
+    if (l.width == width && l.height == height)
+        return;
+    checkpoint();
+    std::unique_ptr<World> resized(new World(width, height, iso, merged));
+    for (usize y = 0; y < std::min(height, l.height); ++y)
+        std::copy_n(board().data() + y * l.width, std::min(width, l.width), resized->data() + y * width);
+    boards[current].swap(resized);
+    l.width = width;
+    l.height = height;
+    if (board().is_oob(l.x, l.y))
+        l.x = l.y = USIZEMAX;
+    reset_view();
+}
+
+void Editor::paint(usize x, usize y, int tile, bool startStroke) {
+    if (board().is_oob(x, y))
+        return;
+    auto& info = level();
+    auto cell = board().get(x, y);
+    bool spawn = x == info.x && y == info.y;
+    if (startStroke)
+        checkpoint();
+    if (tile == -1) {
+        if (spawn)
+            info.x = info.y = USIZEMAX;
+        else if (!cell.empty())
+            cell.pop_end();
+    } else if (tile == 55) {
+        info.x = x;
+        info.y = y;
+        if (!cell.is_walkable())
+            cell = WorldElement();
+    } else {
+        if (tile >= 35 && tile < 40 && (cell.is_walkable() || cell.is_walkable_movable_stack())) {
+            if (cell.is_walkable_movable_stack())
+                cell.pop_end();
+            cell.push_end(El(0, tile));
+        } else
+            cell = El(0, tile);
+        if (spawn && !cell.is_walkable())
+            info.x = info.y = USIZEMAX;
+    }
+    board().set(x, y, cell);
+}
+
+void Editor::open(const LevelSet& source) {
+    std::vector<std::unique_ptr<World>> loaded;
+    for (const auto& l : source.levels) {
+        if (l.type != "box")
+            throw std::runtime_error("The editor supports box levels only.");
+        std::unique_ptr<World> world(new World(0, 0, iso, merged));
+        WorldSerializer::load(l.path, *world);
+        if (world->width() != l.width || world->height() != l.height)
+            throw std::runtime_error("Board dimensions disagree with levelset.ini");
+        loaded.push_back(std::move(world));
+    }
+    if (loaded.empty())
+        throw std::runtime_error("Empty levelset");
+    std::string folder = GetDirectoryPath(source.levels.front().path.c_str());
+    directory = FileExists((folder + "/.sokobox-editor").c_str()) ? folder : "";
+    writeB =
+        !directory.empty() && std::string(GetFileName(source.levels.front().path.c_str())) == "board_0_a.bin";
+    boards.swap(loaded);
+    set = source;
+    select(0);
+    dirty = false;
+    if (directory.empty()) {
+        set.name += " (copy)";
+        status = "Opened a copy. Save creates a new set.";
+    }
+}
+
+namespace {
+std::string checked(std::string value) {
+    auto start = value.find_first_not_of(" \t");
+    if (start == std::string::npos || value.find_first_of("\r\n") != std::string::npos)
+        throw std::runtime_error("Enter a name for the set and each puzzle.");
+    return value.substr(start, value.find_last_not_of(" \t") - start + 1);
+}
+} // namespace
+
+void Editor::save(const std::string& root) {
+    inipp::Ini<char> ini;
+    auto& header = ini.sections["Set.Overview"];
+    header["LEVELSET_FORMAT"] = header["LEVELSET_FORMAT_REV"] = "0";
+    header["LEVELSET_RULESET"] = "sokoban";
+    header["LEVELSET_NAME"] = checked(set.name);
+    header["LEVELSET_AUTHOR"] = set.author;
+    header["LEVELSET_DESCRIPTION"] = set.description;
+    header["LEVELSET_COUNT"] = std::to_string(boards.size());
+    std::vector<std::string> files;
+    bool drafts = false;
+
+    for (const auto& l : set.levels) {
+        auto& world = *boards[l.id];
+        if (world.is_oob(l.x, l.y))
+            throw std::runtime_error("Place a player in level " + std::to_string(l.id + 1) + ".");
+        bool target = false;
+        for (usize i = 0; i < world.size(); ++i) {
+            const auto& c = world.data()[i];
+            if (c.tileset[0] == 0 && c.stacked_tiles[0] >= 40 && c.stacked_tiles[0] < 45)
+                target = true;
+        }
+        bool enabled = l.valid && target;
+        if (!enabled)
+            drafts = true;
+        std::string id = std::to_string(l.id);
+        auto& section = ini.sections["Set.Levels." + id];
+        section["LEVEL_ID"] = id;
+        section["LEVEL_NAME"] = checked(l.name);
+        section["LEVEL_DESCRIPTION"] = l.description;
+        section["LEVEL_HINT"] = l.hint;
+        section["LEVEL_VALID"] = enabled ? "true" : "false";
+        section["LEVEL_COMPLETE_TYPE"] = "box";
+        section["LEVEL_COMPLETE_TIMEOUT_S"] = std::to_string(l.timeout);
+        section["LEVEL_WIDTH"] = std::to_string(l.width);
+        section["LEVEL_HEIGHT"] = std::to_string(l.height);
+        section["LEVEL_PLAYER_X"] = std::to_string(l.x);
+        section["LEVEL_PLAYER_Y"] = std::to_string(l.y);
+        // Keep the current generation readable until the descriptor is committed.
+        std::string base = "board_" + id;
+        files.push_back(base + (writeB ? "_b.bin" : "_a.bin"));
+        section["LEVEL_DATA"] = files.back();
+    }
+    if (directory.empty()) {
+        if (!DirectoryExists(root.c_str()) && MakeDirectory(root.c_str()))
+            throw std::runtime_error("Cannot create levels directory.");
+        for (int n = 1;; ++n) {
+            std::string dir = root + "/custom_" + std::to_string(n);
+            if (mkdir(dir.c_str(), 0755) == 0) {
+                std::ofstream marker(dir + "/.sokobox-editor");
+                if (!marker)
+                    throw std::runtime_error("Cannot write editor files.");
+                directory = dir;
+                break;
+            }
+            if (errno != EEXIST)
+                throw std::runtime_error("Cannot create levelset folder.");
+        }
+    }
+    for (usize i = 0; i < boards.size(); ++i) {
+        std::string path = directory + "/" + files[i];
+        WorldSerializer::save(path, *boards[i]);
+        World verify(0, 0, iso, merged);
+        WorldSerializer::load(path, verify);
+        if (verify.width() != boards[i]->width() || verify.height() != boards[i]->height() ||
+            !std::equal(verify.data(), verify.data() + verify.size(), boards[i]->data()))
+            throw std::runtime_error("Could not verify the saved board.");
+    }
+    std::string path = directory + "/levelset.ini";
+    std::ofstream file(path + ".tmp");
+    ini.generate(file);
+    file.close();
+    if (!file || std::rename((path + ".tmp").c_str(), path.c_str()))
+        throw std::runtime_error("Cannot write levelset.ini");
+    for (usize i = 0; i < boards.size(); ++i)
+        set.levels[i].path = directory + "/" + files[i];
+    writeB = !writeB;
+    dirty = false;
+    status = "Saved " + directory + (drafts ? " (includes disabled levels)" : "");
+}

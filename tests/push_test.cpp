@@ -1,5 +1,5 @@
 // Run from static/ with a display or xvfb-run. Link with -Wl,--wrap=IsKeyDown.
-#include "puzzle.hpp"
+#include "editor.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -84,7 +84,77 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
     direction = KEY_S;
 }
 
-static void test_pushes(float size) {
+static void test_editor(IsometricView& iso, MergedTexture& merged, const std::string& root) {
+    Editor editor(iso, merged);
+    editor.set.name = "Workshop";
+    editor.set.author = "Player";
+    editor.level().hint = "Move east.";
+    editor.level().timeout = 75;
+    editor.paint(5, 3, 35);
+    editor.paint(6, 3, 40);
+    editor.paint(6, 3, 35);
+    check(editor.board().get(6, 3).is_walkable_movable_stack(), "Could not stack a crate on a target");
+    editor.paint(6, 3, -1);
+    check(editor.board().get(6, 3).is_walkable(), "Erasing a crate destroyed its target");
+    editor.resize(6, 5);
+    editor.undo();
+    check(editor.board().width() == 9 && editor.board().get(6, 3).is_walkable(), "Resize undo lost a target");
+    editor.undo(true);
+    check(editor.board().width() == 6, "Resize redo failed");
+    editor.undo();
+    Puzzle preview(editor.level(), iso, merged, &editor.board());
+    move(preview, KEY_D);
+    check(preview.solved && editor.board().get(5, 3).is_movable(), "Playtest changed the edited board");
+
+    editor.add_level(5, 4);
+    editor.paint(1, 1, 55);
+    editor.paint(2, 1, 37);
+    editor.paint(3, 1, 42);
+    editor.save(root);
+    LevelLibrary library;
+    library.scan(root);
+    check(library.errors.empty() && library.sets.size() == 1, "Editor output missing from library");
+    auto& set = library.sets[0];
+    check(set.name == "Workshop" && set.author == "Player" && set.levels.size() == 2 &&
+              set.levels[0].timeout == 75 && set.levels[0].hint == "Move east." && set.levels[1].x == 1 &&
+              set.levels[1].height == 4,
+          "Editor lost metadata");
+    for (auto& level : set.levels) {
+        Puzzle game(level, iso, merged);
+        move(game, KEY_D);
+        check(game.solved, "Saved level could not be completed");
+    }
+    Editor loaded(iso, merged);
+    loaded.open(set);
+    loaded.paint(0, 0, 22);
+    loaded.save(root);
+    library.scan(root);
+    check(library.sets.size() == 1, "Saving again duplicated the set");
+    loaded.open(library.sets[0]);
+    check(loaded.board().get(0, 0).stacked_tiles[0] == 22, "Board edit did not persist");
+    loaded.paint(4, 3, -1);
+    bool rejected = false;
+    try {
+        loaded.save(root);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    check(rejected, "Saved without a start");
+    loaded.open(library.sets[0]);
+    check(loaded.level().x == 4, "Failed save damaged the previous set");
+    loaded.remove_level();
+    loaded.save(root);
+    library.scan(root);
+    check(library.sets[0].levels.size() == 1 && library.sets[0].levels[0].width == 5,
+          "Removing a level broke level IDs");
+    loaded.open(LevelSet::read("levels/first_steps"));
+    loaded.save(root);
+    library.scan(root);
+    check(library.sets.size() == 2, "Imported set should be saved separately");
+    direction = KEY_S;
+}
+
+static void test_pushes(float size, const char* root) {
     Atlas graphics("res/graphics.rgba8.dds", 18);
     Atlas animated("res/a_items.rgb5a1.dds", 32);
     Atlas items("res/s_items.rgb5a1.dds", 32);
@@ -95,8 +165,11 @@ static void test_pushes(float size) {
     iso.load(items, size / 32);
     iso.load(player, size / 32);
     auto merged = MergedTexture::build({&graphics, &animated, &items, &player});
-    if (size == 128)
+    if (size == 128) {
         test_levels(iso, merged);
+        if (root)
+            test_editor(iso, merged, root);
+    }
     World world(8, 8, iso, merged);
     ActionManager input(world);
     input.set(2, 1);
@@ -104,6 +177,23 @@ static void test_pushes(float size) {
     world.set(2, 3, El::MOVABLE_CRATE_SHADOW_BLANK());
     world.set(2, 4, El::MOVABLE_CRATE_SHADOW_RED());
     auto target = LoadRenderTexture(512, 512);
+    // At (1,1) the unadjusted sprite starts a quarter tile below the camera
+    // origin. The player should start exactly at it in both draw paths.
+    if (size == 128) {
+        World standing(3, 3, iso, merged);
+        standing.set(1, 1, El::PLAYER_IDLE());
+        Image actual = render(standing, target);
+        BeginTextureMode(target);
+        ClearBackground(BLACK);
+        player.draw(0, f32_2{312 - size / 2, 64}, size / 32, size / 32);
+        EndTextureMode();
+        Image expected = LoadImageFromTexture(target.texture);
+        check(std::memcmp(actual.data, expected.data, actual.width * actual.height * 4) == 0,
+              "Player feet are not centered on the ground diamond");
+        UnloadImage(expected);
+        UnloadImage(actual);
+        compare(standing, target);
+    }
     // At fractional player scales, nearest sampling ties can differ between
     // atlases. During pushes the player uses the same atlas in both paths.
     if (size == 128)
@@ -152,12 +242,12 @@ static void test_pushes(float size) {
     UnloadRenderTexture(target);
 }
 
-int main() {
+int main(int argc, char** argv) {
     SetTraceLogLevel(LOG_WARNING);
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
     InitWindow(512, 512, "Push regression");
     check(IsWindowReady(), "No graphics context");
-    test_pushes(128);
-    test_pushes(100);
+    test_pushes(128, argc > 1 ? argv[1] : nullptr);
+    test_pushes(100, nullptr);
     CloseWindow();
 }

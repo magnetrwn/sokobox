@@ -90,7 +90,8 @@ int main() {
                 SetTextureFilter(merged.tex, TEXTURE_FILTER_BILINEAR);
         }
 
-        GameUI ui(atlas_graphics);
+        Editor editor(isometric, merged);
+        GameUI ui(atlas_graphics, editor);
         LevelLibrary library;
         std::unique_ptr<Puzzle> puzzle;
         double animation = 0, transition = 0, pan = 0;
@@ -170,20 +171,31 @@ int main() {
                 puzzle.reset();
                 ui.screen = Screen::Main;
                 break;
+            case Command::Edit:
+                puzzle.reset();
+                ui.testing = false;
+                ui.screen = Screen::Edit;
+                break;
             case Command::Options:
                 ui.screen = Screen::Options;
                 break;
             case Command::Browse:
                 puzzle.reset();
-                library.scan(DirectoryExists("levels") ? "levels" : "static/levels");
+                library.scan(LevelLibrary::root());
                 ui.error.clear();
                 ui.screen = Screen::Levels;
                 break;
+            case Command::Test:
+                ui.testing = true;
+                // fall through
             case Command::Restart:
             case Command::Load:
                 try {
-                    const auto& info = library.sets.at(ui.setIndex).levels.at(ui.levelIndex);
-                    puzzle.reset(new Puzzle(info, isometric, merged));
+                    auto info =
+                        ui.testing ? editor.level() : library.sets.at(ui.setIndex).levels.at(ui.levelIndex);
+                    if (ui.testing)
+                        info.valid = true;
+                    puzzle.reset(new Puzzle(info, isometric, merged, ui.testing ? &editor.board() : nullptr));
                     float next = std::min(1.f, fit_scale(info, TILES_SCALE));
                     if (next < 0.65f)
                         next = 1;
@@ -194,6 +206,12 @@ int main() {
                     dragging = ui.hint = false;
                     ui.screen = Screen::Play;
                 } catch (const std::exception& e) {
+                    if (ui.testing) {
+                        ui.testing = false;
+                        editor.notify(e.what());
+                        ui.screen = Screen::Edit;
+                        break;
+                    }
                     ui.error = e.what();
                     ui.screen = Screen::Levels;
                 }
