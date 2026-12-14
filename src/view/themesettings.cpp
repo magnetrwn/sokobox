@@ -2,6 +2,7 @@
 #include <inipp/inipp.h>
 #include <cstdio>
 #include <fstream>
+#include <filesystem>
 #include <map>
 
 namespace theme {
@@ -64,6 +65,7 @@ bool save_hues(const Settings& settings) {
     }
     if (input.bad())
         return false;
+    input.close();
     if (!found) {
         contents += "\n" + header + "\n";
         pending["BASE_SATURATION"] = settings.base.saturation;
@@ -79,7 +81,10 @@ bool save_hues(const Settings& settings) {
         return false;
     out << contents;
     out.close();
-    if (out && std::rename(temp, SETTINGS_FILE) == 0)
+    std::error_code error;
+    if (out)
+        std::filesystem::rename(temp, SETTINGS_FILE, error);
+    if (out && !error)
         return true;
     std::remove(temp);
     return false;

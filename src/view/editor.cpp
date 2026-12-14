@@ -1,8 +1,7 @@
 #include "editor.hpp"
 #include "serializer.hpp"
-#include <cerrno>
+#include <filesystem>
 #include <cstdio>
-#include <sys/stat.h>
 
 Editor::Editor(IsometricView& view, MergedTexture& atlas) : iso(view), merged(atlas) {
     new_set();
@@ -285,14 +284,15 @@ void Editor::save(const std::string& root) {
             throw std::runtime_error("Cannot create levels directory.");
         for (int n = 1;; ++n) {
             std::string dir = root + "/custom_" + std::to_string(n);
-            if (mkdir(dir.c_str(), 0755) == 0) {
+            std::error_code error;
+            if (std::filesystem::create_directory(dir, error)) {
                 std::ofstream marker(dir + "/.sokobox-editor");
                 if (!marker)
                     throw std::runtime_error("Cannot write editor files.");
                 directory = dir;
                 break;
             }
-            if (errno != EEXIST)
+            if (error && error != std::errc::file_exists)
                 throw std::runtime_error("Cannot create levelset folder.");
         }
     }
@@ -309,7 +309,10 @@ void Editor::save(const std::string& root) {
     std::ofstream file(path + ".tmp");
     ini.generate(file);
     file.close();
-    if (!file || std::rename((path + ".tmp").c_str(), path.c_str()))
+    std::error_code error;
+    if (file)
+        std::filesystem::rename(path + ".tmp", path, error);
+    if (!file || error)
         throw std::runtime_error("Cannot write levelset.ini");
     for (usize i = 0; i < boards.size(); ++i)
         set.levels[i].path = directory + "/" + files[i];

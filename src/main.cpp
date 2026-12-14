@@ -25,6 +25,9 @@ static f32_2 focus(const Puzzle& game, float zoom, float tile) {
 }
 
 int main() {
+    // Resolve settings, levels and sprites beside the executable even when
+    // launched from a shortcut or another working directory.
+    ChangeDirectory(GetApplicationDirectory());
     // [Settings.Window]
     const f32 WINDOW_W = util::cfg_f32("Settings.Window", "WINDOW_W");
     const f32 WINDOW_H = util::cfg_f32("Settings.Window", "WINDOW_H");

@@ -8,7 +8,26 @@
 
 ## Quick Start
 
-To get started with building from source, you can download this repository and install CMake, a C++ compiler, rsync, `libx11-dev` and `libzstd-dev`, then run `./build.sh` from the checkout. The script builds and launches the game from `build/`. It keeps your runtime settings in `build/sokobox.ini`.
+Extract the ZIP for your platform into a writable folder and run `sokobox` or `sokobox.exe`. Keep `sokobox.ini`, `res/` and `levels/` beside the executable. Back up your edited levelsets and settings before replacing an installation.
+
+## Building on Linux amd64
+
+Use CMake 3.22 or newer and a C++17 compiler. On Ubuntu, install the following packages for both targets.
+
+```sh
+sudo apt-get install build-essential cmake ninja-build rsync zip unzip libx11-dev g++-mingw-w64-x86-64
+```
+
+| Command | Result |
+| --- | --- |
+| `./build.sh` | Build and launch locally with settings and saves in `build/` |
+| `./build.sh linux` | Create `dist/sokobox-amd64-linux.zip` |
+| `./build.sh windows` | Cross-compile with MinGW-w64 and create `dist/sokobox-amd64-windows.zip` |
+| `./build.sh all` | Create both archives |
+
+Each target uses its own build directory. Packaging copies the defaults from `static/`, so local saves in `build/` stay private. Linux binaries depend on the build host's glibc and C++ runtime versions. Build on the oldest distribution you intend to support.
+
+Run `./tests/check_dist.sh` after building both archives. Run `./tests/run_push_test.sh` with a display, or use `xvfb-run -a ./tests/run_push_test.sh` with Xvfb, xauth and Mesa installed.
 
 ## Game Rules
 
@@ -20,11 +39,11 @@ It is also possible to zoom the camera in and out with the scroll wheel, move th
 
 ## Game Renderer
 
-The game is made using Raylib, which is bundled as a static library with its headers in `lib/raylib/`. The isometric view is rendered in software, and various sprite atlases are loaded to provide the world elements and transitions.
+The game is made using Raylib, which is bundled as a static library with its headers in `extern/lib/`. The isometric view is rendered in software, and various sprite atlases are loaded to provide the world elements and transitions.
 
 This simple engine allows up to 7 stacked tiles per tile area including animations, but not allowing walkable transparent tile stacking. The only playable height level is the lowest one at this time.
 
-The build process gives Raylib the OpenGL 4.3 target, but this can be changed in the main `build.sh` script.
+Raylib and Zstandard are linked from `extern/lib/linux/` or `extern/lib/windows/` using shared headers in `extern/lib/include/`. Normal builds are offline. Maintainers can regenerate both Zstandard archives with `./extern/build-zstd.sh`, which downloads and verifies the pinned upstream source using curl and sha256sum.
 
 ## Levelsets and Level Handling
 
@@ -33,5 +52,3 @@ See `static/levels/README.md`.
 The levelset descriptor is handled using the INI parser and generator library `inipp`.
 
 Serialization is handled via the `cereal` and `bxzstr` libraries, for serializing the main world data structures and compress its stream using Zstandard respectively. A checksum is also added to the level data to avoid possible corruption before compression, if necessary.
-
-**NOTE:** Make sure to install `libzstd-dev` or your distro's `zstd` provider to build from source.
