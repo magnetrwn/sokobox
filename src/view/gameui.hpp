@@ -1,11 +1,12 @@
 #pragma once
+#include "menuscene.hpp"
 #include "editor.hpp"
 
 enum class Screen { Main, Levels, Options, Play, Edit };
 enum class Command { None, Browse, Load, Exit, Home, Options, Restart, Next, Edit, Test };
 
 class GameUI {
-    const Atlas& graphics;
+    MenuScene scene;
     Editor& editor;
     Command home();
     Command options();
@@ -13,7 +14,7 @@ class GameUI {
     Command hud(const Puzzle& puzzle);
 
   public:
-    explicit GameUI(const Atlas& graphics, Editor& editor);
+    explicit GameUI(const IsometricView& iso, Editor& editor);
     ~GameUI();
     Screen screen = Screen::Main;
     bool testing = false;

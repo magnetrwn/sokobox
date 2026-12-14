@@ -83,16 +83,24 @@ void logo(float cx, float y, int scale) {
                               {30, 17, 17, 30, 17, 17, 30}, {14, 17, 17, 17, 17, 17, 14},
                               {17, 17, 10, 4, 10, 17, 17}};
     float x = roundf(cx - 20.5f * scale);
-    for (int layer = 2; layer >= 0; --layer)
+    // A pixel outline keeps the letters distinct as sprites cross behind them.
+    const int border = std::max(1, scale / 3);
+    for (int layer = 3; layer >= 0; --layer)
         for (int i = 0; i < 7; ++i)
             for (int r = 0; r < 7; ++r)
                 for (int c = 0; c < 5; ++c)
-                    if (letters[i][r] & (16 >> c))
+                    if (letters[i][r] & (16 >> c)) {
+                        if (layer == 3) {
+                            rect(x + (6 * i + c) * scale - border, y + r * scale - border,
+                                 scale + 2 * border, 2 * scale + 2 * border, ink);
+                            continue;
+                        }
                         rect(x + (6 * i + c) * scale, y + r * scale + layer * scale / 2, scale, scale,
                              layer == 2   ? ink
                              : layer == 1 ? IM_COL32(185, 88, 49, 255)
                              : r < 4      ? cream
                                           : gold);
+                    }
 }
 
 void frame_input() {
@@ -137,7 +145,7 @@ void frame_input() {
 }
 } // namespace
 
-GameUI::GameUI(const Atlas& atlas, Editor& editor) : graphics(atlas), editor(editor) {
+GameUI::GameUI(const IsometricView& iso, Editor& editor) : scene(iso), editor(editor) {
     IMGUI_CHECKVERSION();
     ui::CreateContext();
     auto& io = ui::GetIO();
@@ -165,22 +173,8 @@ GameUI::~GameUI() {
 Command GameUI::home() {
     float cx = width() / 2, cy = height() / 2;
     int scale = std::max(1, std::min(16, int(std::min(width() / 50, height() / 64))));
+    scene.draw(width(), height(), ui::GetIO().DeltaTime);
     logo(cx, cy - 24 * scale, scale);
-    int size = 10 * scale;
-    auto crate = [&](int id, float x, float y) {
-        auto src = graphics.sprite_rect(id);
-        float w = graphics.atlas_width(), h = graphics.atlas_height();
-        ui::GetWindowDrawList()->AddImage((ImTextureID)graphics.texture().id, {x, y}, {x + size, y + size},
-                                          {src.x / w, src.y / h},
-                                          {(src.x + src.width) / w, (src.y + src.height) / h});
-    };
-    auto* draw = ui::GetWindowDrawList();
-    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
-    crate(35, cx - size, cy - 10 * scale);
-    crate(37, cx, cy - 10 * scale);
-    crate(38, cx - size / 2, cy - 12 * scale);
-    crate(39, cx - size / 2, cy - 7 * scale);
-    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
     float y = cy + 5 * scale;
     if (button("New Game", cx - 228, y, 218, 54, true))
         return Command::Browse;

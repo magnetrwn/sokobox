@@ -1,3 +1,4 @@
+#include "uisprite.hpp"
 #include "editor.hpp"
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
@@ -28,15 +29,6 @@ bool button(const char* name, float x, float y, float width, bool active = false
     if (active)
         ui::PopStyleColor(3);
     return clicked;
-}
-void sprite(const Atlas& atlas, int id, float x, float y, float size, ImU32 tint = IM_COL32_WHITE) {
-    auto src = atlas.sprite_rect(id);
-    float w = atlas.atlas_width(), h = atlas.atlas_height();
-    x = roundf(x - size / 2);
-    y = roundf(y - size / 2);
-    ui::GetWindowDrawList()->AddImage((ImTextureID)atlas.texture().id, {x, y}, {x + size, y + size},
-                                      {src.x / w, src.y / h},
-                                      {(src.x + src.width) / w, (src.y + src.height) / h}, tint);
 }
 std::string block_name(int tile) {
     if (tile == WorldElement::SKIP)
@@ -109,7 +101,7 @@ void Editor::palette() {
             label(pos.x + 4, pos.y + 10, "Gap", mint);
         } else {
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
-            sprite(iso.atlas_ref(id == 55 ? 3 : 0), id == 55 ? 0 : id, pos.x + 19, pos.y + 19, 36);
+            ui_sprite(iso.atlas_ref(id == 55 ? 3 : 0), id == 55 ? 0 : id, pos.x + 19, pos.y + 19, 36);
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
         }
         if (id == 55)
@@ -240,7 +232,7 @@ void Editor::preview() {
                         float scale = diamond ? 1.f : 0.88f;
                         if (!diamond && i && cell.is_walkable_movable_stack())
                             scale = 0.58f;
-                        sprite(iso.atlas_ref(cell.tileset[i]), tile, p.x, p.y - rise, roundf(size * scale));
+                        ui_sprite(iso.atlas_ref(cell.tileset[i]), tile, p.x, p.y - rise, roundf(size * scale));
                     }
                     if (diamond && !cell.is_walkable_movable_stack())
                         rise += size * 0.5f;
@@ -251,7 +243,7 @@ void Editor::preview() {
                     label(bx + 3, by, std::to_string(cell.stack_size()), gold);
                 }
                 if (x == int(l.x) && y == int(l.y))
-                    sprite(iso.atlas_ref(IsometricView::PLAYER_ATLAS), 0, p.x,
+                    ui_sprite(iso.atlas_ref(IsometricView::PLAYER_ATLAS), 0, p.x,
                            p.y - (diamond ? IsometricView::player_lift(size) : 0.f),
                            diamond ? size : roundf(size * 0.88f));
             }

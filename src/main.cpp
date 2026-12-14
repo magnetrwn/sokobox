@@ -93,7 +93,7 @@ int main() {
 
         Editor editor(isometric, merged);
         CheckerFloor floor;
-        GameUI ui(atlas_graphics, editor);
+        GameUI ui(isometric, editor);
         LevelLibrary library;
         std::unique_ptr<Puzzle> puzzle;
         double animation = 0, pan = 0;
