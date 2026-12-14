@@ -47,7 +47,7 @@ static void move(Puzzle& game, int key) {
 }
 
 static void test_levels(IsometricView& iso, MergedTexture& merged) {
-    const auto set = LevelSet::read("levels/first_steps");
+    const auto set = LevelSet::read("levels/test_demo_levels");
     check(set.levels.size() == 2 && set.levels[1].timeout == 120, "Missing starter levels");
     Puzzle first(set.levels[0], iso, merged);
     check(first.world.get(4, 3).stacked_tiles[0] == 45, "Red gate should start raised");
@@ -181,7 +181,7 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     library.scan(root);
     check(library.sets[0].levels.size() == 1 && library.sets[0].levels[0].width == 5,
           "Removing a level broke level IDs");
-    loaded.open(LevelSet::read("levels/first_steps"));
+    loaded.open(LevelSet::read("levels/test_demo_levels"));
     loaded.save(root);
     library.scan(root);
     check(library.sets.size() == 2, "Imported set should be saved separately");
@@ -237,7 +237,7 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     pose(0, 0);
 
     // A held push must wait for the gate animation before starting another move.
-    Puzzle gate(LevelSet::read("levels/first_steps").levels[0], iso, merged);
+    Puzzle gate(LevelSet::read("levels/test_demo_levels").levels[0], iso, merged);
     direction = KEY_S;
     gate.advance(steps * tick / 2, tick, true);
     check(gate.moves == 1 && gate.world.is_tile_moving() && !gate.world.is_player_moving(),

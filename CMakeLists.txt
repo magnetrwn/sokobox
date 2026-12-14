@@ -8,10 +8,15 @@ set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-include_directories(${CMAKE_SOURCE_DIR}/lib/raylib/include)
-link_directories(${CMAKE_SOURCE_DIR}/lib/raylib/build)
+# raylib is provided as a prebuilt static library with its public headers.
+set(RAYLIB_DIR ${CMAKE_SOURCE_DIR}/lib/raylib)
+
+include_directories(${RAYLIB_DIR}/include)
 add_subdirectory(${CMAKE_SOURCE_DIR}/src)
 
 add_compile_options(-Wall -Wextra -Wpedantic)
 
-target_link_libraries(sokobox PRIVATE "${CMAKE_SOURCE_DIR}/lib/raylib/build/raylib/libraylib.a" zstd)
+target_link_libraries(sokobox PRIVATE
+    ${RAYLIB_DIR}/lib/libraylib.a
+    X11 zstd dl m pthread
+)

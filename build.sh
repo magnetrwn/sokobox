@@ -1,24 +1,20 @@
-#!/usr/bin/bash
-
-set -e
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
 
 mkdir -p build
-rsync -a static/ build/
+# Preserve the player's settings across builds.
+rsync -a --no-times --exclude=/sokobox.ini static/ build/
+if [[ ! -e build/sokobox.ini ]]; then
+    cp static/sokobox.ini build/
+fi
 
-cd lib/raylib
-mkdir -p build && cd build
-cmake -G "Ninja" .. -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGRAPHICS=GRAPHICS_API_OPENGL_43
-cmake --build . -j$(nproc) --config Release
-cd ../../..
-
+if [[ ! -e build/CMakeCache.txt ]] && command -v ninja >/dev/null 2>&1; then
+    cmake -S . -B build -G Ninja
+else
+    cmake -S . -B build
+fi
+cmake --build build --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+cp build/compile_commands.json .
 cd build
-cmake -G "Ninja" ..
-ninja -j$(nproc)
-
-mv compile_commands.json ../
-
-rm sokobox.zip || true
-# zip -r9 sokobox.zip sokobox sokobox.ini res
-
-./sokobox
-cd ..
+exec ./sokobox

@@ -8,7 +8,7 @@
 
 ## Quick Start
 
-To get started with building from source, you can download this repository and install `libzstd-dev` on your system, clone this repo's git submodules (Raylib), then run `build.sh`.
+To get started with building from source, you can download this repository and install CMake, a C++ compiler, rsync, `libx11-dev` and `libzstd-dev`, then run `./build.sh` from the checkout. The script builds and launches the game from `build/`. It keeps your runtime settings in `build/sokobox.ini`.
 
 ## Game Rules
 
@@ -20,7 +20,7 @@ It is also possible to zoom the camera in and out with the scroll wheel, move th
 
 ## Game Renderer
 
-The game is made using Raylib, which is provided to this project as a git submodule to potentially keep updates easy. The isometric view is rendered in software, and various sprite atlases are loaded to provide the world elements and transitions.
+The game is made using Raylib, which is bundled as a static library with its headers in `lib/raylib/`. The isometric view is rendered in software, and various sprite atlases are loaded to provide the world elements and transitions.
 
 This simple engine allows up to 7 stacked tiles per tile area including animations, but not allowing walkable transparent tile stacking. The only playable height level is the lowest one at this time.
 

@@ -7,6 +7,7 @@ target_include_directories(sokobox PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/view
     ${CMAKE_CURRENT_SOURCE_DIR}/util
     ${CMAKE_CURRENT_SOURCE_DIR}/extern
+    ${CMAKE_CURRENT_SOURCE_DIR}/extern/imgui
 )
 
-target_link_libraries(${PROJECT_NAME} PRIVATE raylib)
+# raylib (prebuilt static library) is linked in the top-level CMakeLists.txt
