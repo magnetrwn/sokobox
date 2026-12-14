@@ -153,7 +153,9 @@ public:
             // diagonal ease renders as a straight 1-px staircase with an exact
             // average velocity.
             const f32 dx = nx - last_ideal.x, dy = ny - last_ideal.y;
-            const f32 sx = std::round(dx + carry.x), sy = std::round(dy + carry.y);
+            // A stationary axis must not alternate between +/- half a pixel of carry.
+            const f32 sx = dx == 0 ? 0 : std::round(dx + carry.x);
+            const f32 sy = dy == 0 ? 0 : std::round(dy + carry.y);
             carry.x = dx + carry.x - sx;
             carry.y = dy + carry.y - sy;
             position = { position.x + sx, position.y + sy };

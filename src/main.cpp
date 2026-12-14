@@ -7,6 +7,7 @@
 #include "gameui.hpp"
 #include "theme.hpp"
 #include "checkerfloor.hpp"
+#include "zoom.hpp"
 #include <memory>
 
 // Keep a small puzzle fully visible between the bars. Follow the player
@@ -125,10 +126,13 @@ int main() {
 
                 const bool overBoard = GetMouseY() > top_bar && GetMouseY() < WINDOW_H - (ui.hint ? 136 : 67) &&
                                        !game.solved && !game.expired;
-                if (overBoard && GetMouseWheelMove() != 0) {
-                    const float next = std::max(0.4f, std::min(max_zoom, zoom * (1 + GetMouseWheelMove() * 0.1f)));
-                    isometric.update_scale(next / zoom, 0);
-                    zoom = next;
+                const float wheel = overBoard ? GetMouseWheelMove() : 0.f;
+                if (wheel != 0) {
+                    const float next = wheel_zoom(zoom, wheel, 1.1f, 0.4f, max_zoom);
+                    if (next != zoom) {
+                        isometric.update_scale(next / zoom, 0);
+                        zoom = next;
+                    }
                 }
                 const f32_2 center = focus(game, zoom, TILES_SCALE);
                 bool following = false;

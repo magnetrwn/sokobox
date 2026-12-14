@@ -1,4 +1,5 @@
 #include "theme.hpp"
+#include "zoom.hpp"
 #include "uisprite.hpp"
 #include "editor.hpp"
 #include <imgui.h>
@@ -136,12 +137,19 @@ void Editor::preview() {
                             ImGuiButtonFlags_MouseButtonMiddle);
     bool hover = ui::IsItemHovered();
     auto& io = ui::GetIO();
-    if (hover && io.MouseWheel) {
-        float old = zoom;
-        // Leave room above the rear diamond for a full seven-tier stack.
-        const float minZoom = diamond ? 0.4f : 1.f;
-        zoom = std::max(minZoom, std::min(32.f, zoom * powf(1.18f, io.MouseWheel)));
-        float factor = zoom / old;
+    const float cols = diamond ? (l.width + l.height) * 0.5f : l.width;
+    const float rows = diamond ? (l.width + l.height + 2) * 0.25f : l.height;
+    const float base = std::max(1.f, std::min((areaW - 38) / cols, (areaH - 38) / rows));
+    // Cap the stored zoom at the same 148 px limit as the rendered tiles.
+    const float maxZoom = std::min(32.f, 148.f / base);
+    zoom = std::min(zoom, maxZoom);
+    auto tileSize = [&] { return std::max(1.f, floorf(base * zoom)); };
+    const float oldSize = tileSize();
+    if (hover && io.MouseWheel)
+        zoom = wheel_zoom(zoom, io.MouseWheel, 1.18f, diamond ? 0.4f : 1.f, maxZoom);
+    const float size = tileSize();
+    if (size != oldSize) {
+        const float factor = size / oldSize;
         pan.x = pan.x * factor + (io.MousePos.x - (left + right) / 2) * (1 - factor);
         pan.y = pan.y * factor + (io.MousePos.y - (upper + lower) / 2) * (1 - factor);
     }
@@ -149,10 +157,6 @@ void Editor::preview() {
         pan.x += io.MouseDelta.x;
         pan.y += io.MouseDelta.y;
     }
-    float cols = diamond ? (l.width + l.height) * 0.5f : l.width;
-    float rows = diamond ? (l.width + l.height + 2) * 0.25f : l.height;
-    float base = std::min((areaW - 38) / cols, (areaH - 38) / rows);
-    float size = std::max(1.f, std::min(148.f, floorf(base * zoom)));
     float limitX = std::max(0.f, (size * cols - areaW + 38) / 2);
     float limitY = std::max(0.f, (size * rows - areaH + 38) / 2);
     pan.x = std::max(-limitX, std::min(limitX, pan.x));

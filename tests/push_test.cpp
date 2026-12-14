@@ -1,6 +1,7 @@
 // Run from static/ with a display or xvfb-run. Link with -Wl,--wrap=IsKeyDown.
 #include "editor.hpp"
 #include "checkerfloor.hpp"
+#include "zoom.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -249,6 +250,31 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     direction = KEY_S;
 }
 
+static void test_zoom_limit(Atlas& graphics) {
+    for (float limit : {2.25f, 148.f / 96.f}) {
+        float zoom = wheel_zoom(1, 16, 1.1f, 0.4f, limit);
+        for (int i = 0; i < 10; ++i)
+            zoom = wheel_zoom(zoom, 1, 1.1f, 0.4f, limit);
+        check(zoom == limit, "Zoom went past the visible limit");
+        zoom = wheel_zoom(zoom, -1, 1.1f, 0.4f, limit);
+        check(zoom < limit, "First reverse wheel step did not zoom out");
+        check(std::abs(wheel_zoom(zoom, 1, 1.1f, 0.4f, limit) - limit) < 1e-6f,
+              "One wheel step did not return to maximum zoom");
+    }
+    IsometricView view({800, 600});
+    view.load(graphics, 225.f / 18);
+    view.set_camera({0, 0});
+    view.step_camera(0, 0);
+    view.set_camera({1, 0}); // 112.5 px horizontal movement leaves a half-pixel remainder.
+    view.step_camera(0, 0);
+    const auto atLimit = view.get_position();
+    for (int i = 0; i < 5; ++i) {
+        view.step_camera(1.f / 60, 0);
+        const auto pos = view.get_position();
+        check(pos.x == atLimit.x && pos.y == atLimit.y, "Stationary camera drifted at maximum zoom");
+    }
+}
+
 static void test_sprint_camera(Atlas& graphics, Atlas& player) {
     IsometricView view({800, 600});
     const float side = 225;
@@ -397,6 +423,7 @@ static void test_pushes(float size, const char* root) {
     world.set(2, 4, El::MOVABLE_CRATE_SHADOW_RED());
     auto target = LoadRenderTexture(512, 512);
     if (size == 128) {
+        test_zoom_limit(graphics);
         test_sprint_camera(graphics, player);
         test_gate_slide(iso, merged, target);
         test_floor(graphics, target);
