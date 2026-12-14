@@ -187,7 +187,7 @@ struct WorldElement {
 };
 
 struct WorldTransition {
-    static constexpr u8 GATE_STEPS = 5;
+    static constexpr u8 GATE_STEPS = 3;
     WorldElement elem;
     WorldElement on_end;
     usize end_x, end_y;

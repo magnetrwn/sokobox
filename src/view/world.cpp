@@ -27,18 +27,13 @@ void World::draw_transition(const WorldTransition& t) const {
         draw_tile_stack(t.elem, t.position);
         return;
     }
-    // Compress the raised gate toward its base, leaving the threshold visible.
     const bool lowering = t.on_end.stacked_tiles[0] >= 50;
-    float height = float(t.anim_steps_left) / WorldTransition::GATE_STEPS;
-    if (!lowering) height = 1 - height;
-    iso.draw_tile(0, tile + 5, t.position);
-    if (height <= 0) return;
-    const auto& atlas = iso.atlas_ref(0);
-    auto pos = iso.to_isometric(t.position.x, t.position.y, 0);
-    float scale = iso.tile_scale(0);
-    atlas.draw(tile, f32_4{pos.x + iso.get_position().x,
-        pos.y + iso.get_position().y + (1-height) * scale * atlas.tile_size().y,
-        scale, scale * height});
+    const int step = lowering ? WorldTransition::GATE_STEPS - t.anim_steps_left : t.anim_steps_left;
+    if (step == 0 || step == WorldTransition::GATE_STEPS) {
+        iso.draw_tile(0, step == 0 ? tile : tile + 5, t.position);
+        return;
+    }
+    iso.draw_gate(tile, t.position, float(step) / WorldTransition::GATE_STEPS);
 }
 
 void World::draw() const {

@@ -31,13 +31,13 @@ public:
     // (floor_dist * 60 * dt), i.e. a constant minimum speed, so it stays
     // frame-rate independent. Keeps a pixel-snapped render from stalling into
     // sparse, ever-further-apart 1-px hops.
-    void step(f32 dt, f32 floor_dist = 0.0f) { 
+    void step(f32 dt, f32 floor_dist = 0.0f, f32 follow_rate = 0.0f) {
         const f32_2 diff = { target_pos.x - current_pos.x, target_pos.y - current_pos.y };
         const f32 dist2 = diff.x * diff.x + diff.y * diff.y;
 
         if (dist2 > DEAD_DIST * DEAD_DIST) {
             const f32 dist = std::sqrt(dist2);
-            f32 max_step = dist * (1.0f - std::exp(-EASE_RATE * dt));
+            f32 max_step = dist * (1.0f - std::exp(-std::max(EASE_RATE, follow_rate) * dt));
             if (floor_dist > 0.0f) {
                 const f32 floor_step = floor_dist * 60.0f * dt;
                 if (max_step < floor_step)

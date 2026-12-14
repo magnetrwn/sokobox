@@ -1,5 +1,6 @@
 // Run from static/ with a display or xvfb-run. Link with -Wl,--wrap=IsKeyDown.
 #include "editor.hpp"
+#include "checkerfloor.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -248,6 +249,126 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     direction = KEY_S;
 }
 
+static void test_sprint_camera(Atlas& graphics, Atlas& player) {
+    IsometricView view({800, 600});
+    const float side = 225;
+    view.load(graphics, side / 18);
+    for (int i = 1; i <= 3; ++i)
+        view.load(player, side / 32);
+    const float speed = 2.f / (0.0375f * 4);
+    for (int fps : {30, 60, 144}) {
+        for (f32_2 dir : {f32_2{1, 0}, f32_2{-1, 0}, f32_2{0, 1}, f32_2{0, -1}}) {
+            view.set_camera({50, 50});
+            for (int i = 0; i < fps * 3; ++i) {
+                float distance = speed * i / fps;
+                float destination = floorf(distance) + 1;
+                float drawn = floorf(distance * 4) / 4;
+                view.target_camera({50 + dir.x * destination, 50 + dir.y * destination});
+                view.step_camera(1.f / fps, 0, speed, 65);
+                auto sprite = view.sprite_origin(50 + dir.x * drawn, 50 + dir.y * drawn, 3);
+                float x = sprite.x + view.get_position().x, y = sprite.y + view.get_position().y;
+                check(x >= 0 && x + side <= 800 && y >= 65 && y + side <= 533,
+                      "Sprinting player left the gameplay viewport");
+            }
+        }
+    }
+}
+
+static void test_gate_slide(IsometricView& iso, MergedTexture& merged, RenderTexture2D target) {
+    World gate(3, 3, iso, merged);
+    const int steps = WorldTransition::GATE_STEPS;
+    std::vector<Image> opening;
+    for (bool lower : {true, false}) {
+        gate.unset(1, 1);
+        gate.move_tile(WorldTransition({1, 1}, 1, 1, {0, 0}, El(0, 45), El(0, lower ? 50 : 45), steps));
+        for (int i = 0; i <= steps; ++i) {
+            BeginTextureMode(target);
+            ClearBackground(BLANK);
+            gate.draw();
+            EndTextureMode();
+            Image frame = LoadImageFromTexture(target.texture);
+            if (lower) {
+                opening.push_back(frame);
+            } else {
+                check(!std::memcmp(frame.data, opening[steps-i].data, frame.width * frame.height * 4),
+                      "Gate closing did not reverse the opening frames");
+                UnloadImage(frame);
+            }
+            if (i < steps)
+                gate.step_transitions();
+        }
+    }
+    // Render textures are bottom-up. During the slide each column stays
+    // anchored to the raised silhouette. The authored lowered plate has a
+    // one-texel lip on alternating columns, so compare it directly below.
+    int columns = 0;
+    for (int x = 0; x < target.texture.width; ++x) {
+        int base = -1, previous = target.texture.height;
+        for (int i = 0; i <= steps; ++i) {
+            int bottom = -1, top = -1;
+            for (int y = 0; y < target.texture.height; ++y) {
+                if (GetImageColor(opening[i], x, y).a) {
+                    if (bottom < 0) bottom = y;
+                    top = y;
+                }
+            }
+            if (i == 0) base = bottom;
+            if (i < steps)
+                check(bottom == base, "Moving gate changed its footprint");
+            if (base >= 0) {
+                check(top < previous, "Gate did not slide down");
+                previous = top;
+            }
+        }
+        if (base >= 0) ++columns;
+    }
+    check(columns > 0, "Gate did not render");
+    BeginTextureMode(target);
+    ClearBackground(BLANK);
+    iso.draw_tile(0, 50, {1, 1});
+    EndTextureMode();
+    Image plate = LoadImageFromTexture(target.texture);
+    check(!std::memcmp(plate.data, opening.back().data, plate.width * plate.height * 4),
+          "Lowered gate did not settle on its plate");
+    UnloadImage(plate);
+    for (auto frame : opening)
+        UnloadImage(frame);
+}
+
+static void test_floor(Atlas& graphics, RenderTexture2D target) {
+    CheckerFloor floor;
+    IsometricView view({512, 512}, {212, 48});
+    view.load(graphics, 80.f / 18);
+    for (float scale : {1.f, 1.137f}) {
+        if (scale != 1.f) {
+            view.set_camera({1.25f, 0.75f});
+            view.update_scale(scale, 0);
+        }
+        BeginTextureMode(target);
+        ClearBackground(BLACK);
+        floor.draw(view, 4, 3);
+        EndTextureMode();
+        Image image = LoadImageFromTexture(target.texture);
+        const auto camera = view.get_position();
+        const float side = std::round(80.f * scale);
+        for (int y = -1; y <= 3; ++y) {
+            for (int x = -1; x <= 4; ++x) {
+                // Sample at the player's feet, also checking one cell outside each edge.
+                auto origin = view.to_isometric(x, y, 0);
+                int px = int(camera.x + origin.x + side / 2);
+                int py = int(camera.y + origin.y + side * 0.75f);
+                if (px < 0 || px >= image.width || py < 0 || py >= image.height)
+                    continue;
+                Color sample = GetImageColor(image, px, image.height - 1 - py);
+                bool inside = x >= 0 && x < 4 && y >= 0 && y < 3;
+                Color expected = !inside ? BLACK : (x + y) % 2 ? Color{62, 72, 107, 255} : Color{55, 65, 99, 255};
+                check(ColorToInt(sample) == ColorToInt(expected), "Floor checker misaligned or out of bounds");
+            }
+        }
+        UnloadImage(image);
+    }
+}
+
 static void test_pushes(float size, const char* root) {
     Atlas graphics("res/graphics.rgba8.dds", 18);
     Atlas animated("res/a_items.rgb5a1.dds", 32);
@@ -271,6 +392,11 @@ static void test_pushes(float size, const char* root) {
     world.set(2, 3, El::MOVABLE_CRATE_SHADOW_BLANK());
     world.set(2, 4, El::MOVABLE_CRATE_SHADOW_RED());
     auto target = LoadRenderTexture(512, 512);
+    if (size == 128) {
+        test_sprint_camera(graphics, player);
+        test_gate_slide(iso, merged, target);
+        test_floor(graphics, target);
+    }
     if (size == 128)
         test_motion(iso, merged, target);
     // At (1,1) the unadjusted sprite starts a quarter tile below the camera

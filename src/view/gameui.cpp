@@ -2,6 +2,7 @@
 #include <imgui.h>
 #include <backends/imgui_impl_opengl3.h>
 #include <cstdio>
+#include <random>
 
 namespace {
 namespace ui = ImGui;
@@ -56,8 +57,17 @@ void backdrop() {
     auto* draw = ui::GetWindowDrawList();
     const auto dusk = IM_COL32(44, 55, 97, 255);
     draw->AddRectFilledMultiColor({0, 0}, {width(), height()}, ink, ink, dusk, dusk);
-    for (int i = 1; i <= 86; ++i) {
-        int x = (i * 397) % GetScreenWidth(), y = (i * i * 31 + 73) % GetScreenHeight();
+    // Jitter one star per region so window dimensions cannot introduce gaps.
+    static const auto stars = [] {
+        std::array<ImVec2, 88> points;
+        std::mt19937 seed(397);
+        std::uniform_real_distribution<float> jitter(0.08f, 0.92f);
+        for (usize i = 0; i < points.size(); ++i)
+            points[i] = {(i % 11 + jitter(seed)) / 11, (i / 11 + jitter(seed)) / 8};
+        return points;
+    }();
+    for (usize i = 0; i < stars.size(); ++i) {
+        float x = roundf(stars[i].x * width()), y = roundf(stars[i].y * height());
         if (i % 9 == 0) {
             rect(x - 3, y, 9, 3, muted);
             rect(x, y - 3, 3, 9, muted);

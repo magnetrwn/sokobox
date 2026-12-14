@@ -22,6 +22,8 @@ private:
     std::vector<IsometricAtlas> atlv;
     f32_2 viewport, position;
     SmoothCamera camera;
+    Shader gate_shader;
+    int gate_slide;
     // The scene is always kept on the integer pixel grid: the camera position is
     // quantized by rounding the per-frame DELTA (Bresenham) and carrying the
     // fractional remainder. This keeps a straight staircase with an exact average
@@ -36,7 +38,27 @@ public:
     IsometricView(f32_2 viewport, f32_2 position = { 0.0f, 0.0f }) 
         : viewport(viewport), 
           position(position), 
-          camera(position) {}
+          camera(position) {
+        // Slide the artwork behind its own stationary silhouette. The lower
+        // edge follows the original pixel steps on both sides of the diamond.
+        gate_shader = LoadShaderFromMemory(nullptr, R"glsl(#version 330
+            in vec2 fragTexCoord;
+            uniform sampler2D texture0;
+            uniform vec2 slide; // top of the atlas cell, vertical displacement
+            out vec4 finalColor;
+            void main() {
+                vec2 source = fragTexCoord - vec2(0.0, slide.y);
+                if (source.y < slide.x) discard;
+                finalColor = texture(texture0, source);
+                finalColor.a *= texture(texture0, fragTexCoord).a;
+            }
+        )glsl");
+        gate_slide = GetShaderLocation(gate_shader, "slide");
+    }
+
+    IsometricView(const IsometricView&) = delete;
+    IsometricView& operator=(const IsometricView&) = delete;
+    ~IsometricView() { UnloadShader(gate_shader); }
 
     usize load(Atlas& atlas, f32 tile_scale) {
         atlv.push_back({ atlas, tile_scale });
@@ -51,6 +73,13 @@ public:
     f32 tile_scale(usize idx) const { return atlv[idx].tile_scale; }
     const Atlas& atlas_ref(usize idx) const { return atlv[idx].atlas; }
 
+    f32_2 scaled_tile_size(usize atlas_idx) const {
+        const auto& a = atlv[atlas_idx];
+        const f32_2 size = a.atlas.tile_size();
+        return {static_cast<f32>(std::round(double(size.x) * a.tile_scale)),
+                static_cast<f32>(std::round(double(size.y) * a.tile_scale))};
+    }
+
     // Screen-space origin (top vertex) of the tile at RAW grid position (x, y), not
     // including position. The intended on-screen tile size is rounded to an exact pixel
     // value and the math is done in double: tscale*tsize is inexact in float (e.g.
@@ -59,10 +88,8 @@ public:
     // their 1-px snap threshold on separate frames (shiver). With an exact size every
     // origin lands on the 0.125-px lattice, so the scene is a perfectly rigid body.
     f32_2 to_isometric(f32 x, f32 y, usize atlas_idx) const {
-        const f32_2 tsize = atlv[atlas_idx].atlas.tile_size();
-        const f32 tscale = atlv[atlas_idx].tile_scale;
-        const double tsx = std::round((double)tsize.x * (double)tscale);
-        const double tsy = std::round((double)tsize.y * (double)tscale);
+        const auto size = scaled_tile_size(atlas_idx);
+        const double tsx = size.x, tsy = size.y;
         return {
             static_cast<f32>((double)(x - y) * (tsx / 2.0) - tsx / 2.0),
             static_cast<f32>((double)(x + y) * (tsy / 4.0) - tsy / 4.0)
@@ -95,6 +122,18 @@ public:
             return;
 
         atlv[atlas_idx].atlas.draw(sprite_idx, iso, tscale, tscale);
+    }
+
+    void draw_gate(usize tile, f32_2 xy, float lowered) const {
+        const auto& atlas = atlas_ref(0);
+        const auto rect = atlas.sprite_rect(tile);
+        // In the 18px atlas the lowered cap starts ten pixel rows below the raised cap.
+        const float rows = std::round(lowered * rect.height * (10.f / 18.f));
+        const float slide[] = {rect.y / atlas.atlas_height(), rows / atlas.atlas_height()};
+        BeginShaderMode(gate_shader);
+        SetShaderValue(gate_shader, gate_slide, slide, SHADER_UNIFORM_VEC2);
+        draw_tile(0, tile, xy);
+        EndShaderMode();
     }
 
     // Keep the scene on the pixel grid: it must move in uniform 1-px steps, never
@@ -179,7 +218,7 @@ public:
     void set_camera(f32_2 pos) { camera.set(pos); }
     void target_camera(f32_2 pos) { camera.target(pos); }
     // dt is the frame time in seconds; 0.0f means "recenter only, no camera motion".
-    void step_camera(f32 dt, usize atlas_idx) {
+    void step_camera(f32 dt, usize atlas_idx, f32 tiles_per_second = 0, f32 top_inset = 0) {
         // The ease must never crawl below ~1 screen px/frame: slower than that, 1-px
         // steps fall further and further apart (the sparse "staircase tail").
         // ~1 px/frame in world units = 1 / (px per tile / 2) — one world tile spans
@@ -187,7 +226,14 @@ public:
         // so 2/(tscale*tsize) ≈ 1 px/frame at any zoom.
         const IsometricAtlas& a = atlv[atlas_idx];
         const f32 floor_dist = 2.0f / (a.tile_scale * a.atlas.tile_size().x);
-        camera.step(dt, floor_dist);
+        // With exponential easing the steady tracking lag is speed / rate.
+        // Reserve room above the lifted player for the HUD at high zoom.
+        const auto size = scaled_tile_size(atlas_idx);
+        const float headroom = viewport.y / 2 - top_inset - 0.75f * size.y;
+        const float lag_y = std::max(1.f, std::min(viewport.y / 6, headroom));
+        const float follow_rate = tiles_per_second *
+            std::max((size.x / 2) / (viewport.x / 4), (size.y / 4) / lag_y);
+        camera.step(dt, floor_dist, follow_rate);
         center_view_on(camera.get(), atlas_idx);
     }
 };

@@ -5,6 +5,7 @@
 #include "util.hpp"
 #include "actionmgr.hpp"
 #include "gameui.hpp"
+#include "checkerfloor.hpp"
 #include <memory>
 
 // Keep a small puzzle fully visible between the bars. Follow the player
@@ -91,11 +92,14 @@ int main() {
         }
 
         Editor editor(isometric, merged);
+        CheckerFloor floor;
         GameUI ui(atlas_graphics, editor);
         LevelLibrary library;
         std::unique_ptr<Puzzle> puzzle;
         double animation = 0, pan = 0;
         float zoom = 1;
+        constexpr float top_bar = 65.f;
+        const float max_zoom = std::min(2.25f, (WINDOW_H / 2 - top_bar) / TILES_SCALE);
         bool quit = false, dragging = false;
         while (!quit && !WindowShouldClose()) {
             BeginDrawing();
@@ -103,13 +107,13 @@ int main() {
             if (ui.screen == Screen::Play) {
                 Puzzle& game = *puzzle;
                 const float dt = GetFrameTime();
+                const bool running = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
                 if (!game.solved && !game.expired) {
                     game.elapsed += dt;
                     if (game.info.timeout && game.elapsed >= game.info.timeout) {
                         game.elapsed = game.info.timeout;
                         game.expired = true;
                     }
-                    const bool running = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
                     animation += dt * (running ? 2 : 1);
                     if (animation >= LOOP_ANIMATION_STEP_TRIG) {
                         game.world.step_animations();
@@ -118,9 +122,15 @@ int main() {
                     game.advance(dt, LOOP_TRANSITION_STEP_TRIG, running);
                 }
 
-                const f32_2 center = focus(game, zoom, TILES_SCALE);
-                const bool overBoard = GetMouseY() > 65 && GetMouseY() < WINDOW_H - (ui.hint ? 136 : 67) &&
+                const bool overBoard = GetMouseY() > top_bar && GetMouseY() < WINDOW_H - (ui.hint ? 136 : 67) &&
                                        !game.solved && !game.expired;
+                if (overBoard && GetMouseWheelMove() != 0) {
+                    const float next = std::max(0.4f, std::min(max_zoom, zoom * (1 + GetMouseWheelMove() * 0.1f)));
+                    isometric.update_scale(next / zoom, 0);
+                    zoom = next;
+                }
+                const f32_2 center = focus(game, zoom, TILES_SCALE);
+                bool following = false;
                 if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
                     dragging = overBoard;
                 if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT))
@@ -133,16 +143,15 @@ int main() {
                 } else if (overBoard && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
                     isometric.set_camera(center);
                     pan = 0;
-                } else if (ui.follow && (pan -= dt) <= 0)
+                } else if (ui.follow && (pan -= dt) <= 0) {
                     isometric.target_camera(center);
-                isometric.step_camera(dt, 0);
-                if (overBoard && GetMouseWheelMove() != 0) {
-                    float next = std::max(0.4f, std::min(3.f, zoom * (1 + GetMouseWheelMove() * 0.1f)));
-                    isometric.update_scale(next / zoom, 0);
-                    zoom = next;
+                    following = zoom > fit_scale(game.info, TILES_SCALE);
                 }
+                const float speed = game.player.tiles_per_tick() * (running ? 2.f : 1.f) / LOOP_TRANSITION_STEP_TRIG;
+                isometric.step_camera(dt, 0, following ? speed : 0.f, top_bar);
                 if (IsKeyPressed(KEY_F9))
                     game.world.toggle_batch_statics();
+                floor.draw(isometric, game.world.width(), game.world.height());
                 game.world.draw();
             }
 

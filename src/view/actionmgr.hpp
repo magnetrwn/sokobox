@@ -27,6 +27,7 @@ public:
         cell.push_end(El::PLAYER_IDLE());
         world.set(x, y, cell);
     }
+    f32 tiles_per_tick() const { return INV_STEPS; }
     usize get_x() const { return pl_x; }
     usize get_y() const { return pl_y; }
 
