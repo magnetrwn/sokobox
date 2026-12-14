@@ -29,6 +29,12 @@ Each target uses its own build directory. Packaging copies the defaults from `st
 
 Run `./tests/check_dist.sh` after building both archives. Run `./tests/run_push_test.sh` with a display, or use `xvfb-run -a ./tests/run_push_test.sh` with Xvfb, xauth and Mesa installed.
 
+## Releases
+
+Push a tag such as `v1.0.0` to trigger **Release Sokobox**. For a manual run, open **Actions → Release Sokobox → Run workflow** and enter an existing tag in the `tag` field. Both paths build the tagged checkout, so the tag must include the packaging scripts.
+
+The workflow runs `./build.sh all`, checks both ZIPs, and runs the Linux gameplay tests under Xvfb. After those checks pass, a separate publishing job creates a GitHub release with generated notes and attaches both archives. Running it again for an existing release replaces the two matching ZIPs and preserves its notes. The workflow uses the repository's built-in token and needs permission to write release assets.
+
 ## Game Rules
 
 Each level of this game has a set goal of either collecting all the objects required, or placing all boxes in the correct shadow area spots on the map.
