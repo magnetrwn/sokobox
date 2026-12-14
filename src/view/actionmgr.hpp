@@ -19,19 +19,11 @@ public:
           INV_STEPS(1.0f / static_cast<f32>(STEPS)),
           world(world) {}
 
-    void set(usize x, usize y) {
-        pl_x = x;
-        pl_y = y;
-        auto cell = world.get(x, y);
-        if (!cell.is_walkable()) cell = WorldElement();
-        cell.push_end(El::PLAYER_IDLE());
-        world.set(x, y, cell);
-    }
-    f32 tiles_per_tick() const { return INV_STEPS; }
+    void set(usize x, usize y) { pl_x = x; pl_y = y; world.set(pl_x, pl_y, El::PLAYER_IDLE()); }
     usize get_x() const { return pl_x; }
     usize get_y() const { return pl_y; }
 
-    void step(bool running = false);
+    void step();
 };
 
 #endif

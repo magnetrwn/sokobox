@@ -9,53 +9,132 @@ constexpr static KeyboardKey DIR_KEYS[4] = {
     KEY_W, KEY_D, KEY_A, KEY_S
 };
 
-void ActionManager::step(bool running) {
+void ActionManager::step() {
     if (world.is_player_moving())
         return;
 
     for (usize i = 0; i < 4; ++i) {
-        if (!IsKeyDown(DIR_KEYS[i]))
-            continue;
+        const usize next_pl_x = pl_x + DIR_OFFSETS[i][0];
+        const usize next_pl_y = pl_y + DIR_OFFSETS[i][1];
+        const usize next2_pl_x = pl_x + DIR_OFFSETS[i][0] * 2;
+        const usize next2_pl_y = pl_y + DIR_OFFSETS[i][1] * 2;
+        WorldElement pl = world.get(pl_x, pl_y);
+        WorldElement next_pl = world.get(next_pl_x, next_pl_y);
+        WorldElement next2_pl;
+        bool pushed_walkable_movable = false;
+        WorldElement pushed_walkable_movable_el;
 
-        const i64 dx = DIR_OFFSETS[i][0], dy = DIR_OFFSETS[i][1];
-        const usize x = pl_x + dx, y = pl_y + dy;
-        if (world.is_oob(x, y))
-            continue;
+        if (IsKeyDown(DIR_KEYS[i]) and (next_pl.empty() or next_pl.is_movable() or next_pl.is_walkable() or next_pl.is_walkable_movable_stack())) {
+            if (next_pl.is_movable() or next_pl.is_walkable_movable_stack()) {
+                if (!world.is_oob(next2_pl_x, next2_pl_y))
+                        next2_pl = world.get(next2_pl_x, next2_pl_y);
+                else
+                    continue;
 
-        const f32_2 increment = {dx * INV_STEPS, dy * INV_STEPS};
-        WorldElement floor = world.get(x, y);
-        if (floor.is_movable() or floor.is_walkable_movable_stack()) {
-            const usize bx = x + dx, by = y + dy;
-            if (world.is_oob(bx, by))
-                continue;
-            WorldElement destination = world.get(bx, by);
-            if (!destination.empty() and !destination.is_walkable())
-                continue;
+                if (next_pl.is_walkable_movable_stack() and next2_pl.empty()) {
+                    pushed_walkable_movable = true;
+                    WorldElement next2_pl_update = next2_pl;
+                    pushed_walkable_movable_el = next_pl;
+                    next_pl.pop_front();
+                    next2_pl_update.push_end(next_pl);
 
-            // Only the crate travels. Both underlying tiles stay visible.
-            WorldElement crate = floor;
-            if (floor.is_walkable_movable_stack())
-                crate.pop_front();
-            floor.pop_end();
-            world.set(x, y, floor);
-            destination.push_end(crate);
-            world.move_tile(WorldTransition(
-                {static_cast<f32>(x), static_cast<f32>(y)}, bx, by,
-                increment, crate, destination, STEPS));
-        } else if (!floor.empty() and !floor.is_walkable()) {
-            continue;
+                    world.unset(next_pl_x, next_pl_y);
+                    world.move_tile(
+                        WorldTransition(
+                            f32_2{ static_cast<f32>(next_pl_x), static_cast<f32>(next_pl_y) }, 
+                            static_cast<f32>(next2_pl_x), 
+                            static_cast<f32>(next2_pl_y),
+                            f32_2{ 
+                                static_cast<f32>(DIR_OFFSETS[i][0]) * INV_STEPS, 
+                                static_cast<f32>(DIR_OFFSETS[i][1]) * INV_STEPS 
+                            },
+                            next_pl,
+                            next2_pl_update, 
+                            STEPS
+                        )
+                    );
+                }
+
+                else if (next2_pl.empty()) {
+                    world.unset(next_pl_x, next_pl_y);
+                    world.move_tile(
+                        WorldTransition(
+                            f32_2{ static_cast<f32>(next_pl_x), static_cast<f32>(next_pl_y) }, 
+                            static_cast<f32>(next2_pl_x), 
+                            static_cast<f32>(next2_pl_y),
+                            f32_2{ 
+                                static_cast<f32>(DIR_OFFSETS[i][0]) * INV_STEPS, 
+                                static_cast<f32>(DIR_OFFSETS[i][1]) * INV_STEPS 
+                            },
+                            next_pl, next_pl, STEPS
+                        )
+                    );
+                }
+
+                else if (next2_pl.is_walkable()) {
+                    WorldElement next2_pl_update;
+                    next2_pl_update = next2_pl;
+                    next2_pl_update.push_end(next_pl);
+
+                    world.unset(next_pl_x, next_pl_y);
+                    world.move_tile(
+                        WorldTransition(
+                            f32_2{ static_cast<f32>(next_pl_x), static_cast<f32>(next_pl_y) }, 
+                            static_cast<f32>(next2_pl_x), 
+                            static_cast<f32>(next2_pl_y),
+                            f32_2{ 
+                                static_cast<f32>(DIR_OFFSETS[i][0]) * INV_STEPS, 
+                                static_cast<f32>(DIR_OFFSETS[i][1]) * INV_STEPS 
+                            },
+                            next_pl,
+                            next2_pl_update, 
+                            STEPS
+                        )
+                    );
+                }
+
+                else
+                    continue;
+            }
+
+            WorldElement next_pl_update;
+            if (next_pl.is_walkable()) {
+                next_pl_update = next_pl;
+                next_pl_update.push_end(El::PLAYER_IDLE());
+            }
+
+            else if (pushed_walkable_movable) {
+                next_pl_update = pushed_walkable_movable_el;
+                next_pl_update.pop_end();
+                next_pl_update.push_end(El::PLAYER_IDLE());
+            }
+
+            pl.pop_end();
+            world.set(pl_x, pl_y, pl);
+
+            world.move_player(
+                WorldTransition(
+                    f32_2{ static_cast<f32>(pl_x), static_cast<f32>(pl_y) }, 
+                    next_pl_x, next_pl_y, 
+                    f32_2{ 
+                        static_cast<f32>(DIR_OFFSETS[i][0]) * INV_STEPS, 
+                        static_cast<f32>(DIR_OFFSETS[i][1]) * INV_STEPS
+                    }, 
+                    (IsKeyDown(KEY_LEFT_SHIFT)) 
+                        ? El::PLAYER_MOVE_FAST() 
+                        : ((i < 2) 
+                            ? El::PLAYER_MOVE_UP_RIGHT() 
+                            : El::PLAYER_MOVE_DOWN_LEFT()), 
+                    (next_pl.is_walkable() or pushed_walkable_movable)
+                      ? next_pl_update
+                      : El::PLAYER_IDLE(), 
+                    STEPS
+                )
+            );
+
+            pl_x = next_pl_x;
+            pl_y = next_pl_y;
+            break;
         }
-
-        WorldElement origin = world.get(pl_x, pl_y);
-        origin.pop_end();
-        world.set(pl_x, pl_y, origin);
-        floor.push_end(El::PLAYER_IDLE());
-        const auto sprite = El::PLAYER_MOVING(increment, running);
-        world.move_player(WorldTransition(
-            {static_cast<f32>(pl_x), static_cast<f32>(pl_y)}, x, y,
-            increment, sprite, floor, STEPS));
-        pl_x = x;
-        pl_y = y;
-        break;
     }
 }

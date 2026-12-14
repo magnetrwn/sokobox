@@ -51,13 +51,7 @@ public:
 
         {
             cereal::BinaryInputArchive archive(file);
-            // Bound the cereal string before allocating for an external file.
-            cereal::size_type bytes;
-            archive(storedChecksum, bytes);
-            if (!bytes || bytes > 32 * 1024 * 1024)
-                throw std::runtime_error("Invalid level payload size");
-            rawData.resize(bytes);
-            archive.loadBinary(&rawData[0], bytes);
+            archive(storedChecksum, rawData);
         }
 
         const u32 actualChecksum = fnv1a32(rawData);
@@ -70,14 +64,7 @@ public:
 
         {
             cereal::BinaryInputArchive rawArchive(rawStream);
-            usize w, h;
-            cereal::size_type cells;
-            rawArchive(w, h, cells);
-            if (!w || !h || w > 1048576 / h || cells != w * h)
-                throw std::runtime_error("Invalid board size");
-            rawStream.seekg(0);
             rawArchive(level);
-            level.cache().dirty();
         }
     }
 

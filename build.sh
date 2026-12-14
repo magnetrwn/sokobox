@@ -3,23 +3,17 @@
 set -e
 
 mkdir -p build
-# Keep the player's settings across rebuilds.
-rsync -a --no-times --exclude=/sokobox.ini static/ build/
-if [[ ! -e build/sokobox.ini ]]; then
-    cp static/sokobox.ini build/
-fi
+rsync -a static/ build/
 
-if command -v ninja >/dev/null 2>&1; then
-    GENERATOR="Ninja"
-    BUILD_CMD="ninja -j$(nproc)"
-else
-    GENERATOR="Unix Makefiles"
-    BUILD_CMD="make -j$(nproc)"
-fi
+cd lib/raylib
+mkdir -p build && cd build
+cmake -G "Ninja" .. -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGRAPHICS=GRAPHICS_API_OPENGL_43
+cmake --build . -j$(nproc) --config Release
+cd ../../..
 
 cd build
-cmake -G "${GENERATOR}" ..
-${BUILD_CMD}
+cmake -G "Ninja" ..
+ninja -j$(nproc)
 
 mv compile_commands.json ../
 

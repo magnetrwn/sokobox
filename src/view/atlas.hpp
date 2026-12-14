@@ -1,8 +1,6 @@
 #ifndef ATLAS_HPP_
 #define ATLAS_HPP_
 
-#include <cmath>
-
 #include <raylib.h>
 #include "typedef.hpp"
 
@@ -18,7 +16,7 @@ private:
     }
 
     usize max_sprites() const {
-        return static_cast<usize>(atlas.width / tsize.x) * static_cast<usize>(atlas.height / tsize.y);
+        return atlas.width / tsize.x * atlas.height / tsize.y;
     }
 
 public:
@@ -36,14 +34,11 @@ public:
 
     ~Atlas() { UnloadTexture(atlas); }
 
-    // NOTE (TODO 1.1): destinations are snapped to the pixel grid so that upscaled
-    // pixel art stays crisp. All tiles share the same integer camera offset, so
-    // snapping keeps them aligned with each other.
     void draw(usize sprite_idx, f32_2 xy, f32 scale_x = 1.0f, f32 scale_y = 1.0f) const {
         DrawTexturePro(
             atlas, 
             id_to_rect(sprite_idx), 
-            { std::round(xy.x), std::round(xy.y), std::round(tsize.x * scale_x), std::round(tsize.y * scale_y) }, 
+            { xy.x, xy.y, tsize.x * scale_x, tsize.y * scale_y }, 
             { 0.0f, 0.0f }, 
             0.0f, 
             WHITE
@@ -54,23 +49,15 @@ public:
         DrawTexturePro(
             atlas, 
             id_to_rect(sprite_idx), 
-            { std::round(dest.x), std::round(dest.y), std::round(tsize.x * dest.width), std::round(tsize.y * dest.height) }, 
+            { dest.x, dest.y, tsize.x * dest.width, tsize.y * dest.height }, 
             { 0.0f, 0.0f }, 
             0.0f, 
             WHITE
         );
     }
 
-    void set_filter(TextureFilter filter) const { SetTextureFilter(atlas, filter); }
-
     usize count() const { return sprites; }
     f32_2 tile_size() const { return tsize; }
-    // Exposed for merged-texture construction and the static tile cache (TODO 3.2).
-    const Texture2D& texture() const { return atlas; }
-    int atlas_width() const { return atlas.width; }
-    int atlas_height() const { return atlas.height; }
-    usize atlas_cols() const { return cols; }
-    f32_4 sprite_rect(usize id) const { return id_to_rect(id); }
 };
 
 #endif

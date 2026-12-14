@@ -1,5 +1,4 @@
 #include "world.hpp"
-#include <algorithm>
 
 constexpr static auto END = WorldElement::END;
 constexpr static auto SKIP = WorldElement::SKIP;
@@ -8,215 +7,79 @@ constexpr static auto SKIP = WorldElement::SKIP;
 void World::draw_tile_stack(const WorldElement& elem, f32_2 position) const {
     f32 up_count = 0.0f;
     for (i64 i = 0; i < elem.stacked_tiles.size() and elem.stacked_tiles[i] != END; ++i) {
-        const bool elevated = !(elem.is_walkable(i) or elem.is_player(i) or elem.is_walkable_movable_stack());
         if (elem.stacked_tiles[i] != SKIP)
             iso.draw_tile(
-                elem.tileset[i],
-                elem.stacked_tiles[i] + elem.anim_step[i],
-                elevated
-                  ? f32_2{ position.x - up_count, position.y - up_count }
-                  : f32_2{ position.x, position.y }
+                elem.tileset[i], 
+                elem.stacked_tiles[i] + elem.anim_step[i], 
+                (elem.is_walkable(i) or elem.is_player(i) or elem.is_walkable_movable_stack())
+                  ? f32_2{ position.x, position.y }
+                  : f32_2{ position.x - up_count, position.y - up_count }
             );
-        up_count += elevated ? 1.0f : 0.0f;
+        up_count += 1.0f * static_cast<f32>(!(elem.is_walkable(i) or elem.is_player(i) or elem.is_walkable_movable_stack()));
     }
-}
-
-void World::draw_transition(const WorldTransition& t) const {
-    const int tile = t.elem.stacked_tiles[0];
-    if (t.elem.tileset[0] != 0 || tile < 45 || tile >= 50) {
-        draw_tile_stack(t.elem, t.position);
-        return;
-    }
-    const bool lowering = t.on_end.stacked_tiles[0] >= 50;
-    const int step = lowering ? WorldTransition::GATE_STEPS - t.anim_steps_left : t.anim_steps_left;
-    if (step == 0 || step == WorldTransition::GATE_STEPS) {
-        iso.draw_tile(0, step == 0 ? tile : tile + 5, t.position);
-        return;
-    }
-    iso.draw_gate(tile, t.position, float(step) / WorldTransition::GATE_STEPS);
 }
 
 void World::draw() const {
-    // Rebuild + re-upload the static cache only when it is dirty (TODO 3.5):
-    // world mutations, animation steps, zoom changes and the first frame. A
-    // steady-state frame (no changes) pays none of that.
-    cache_.frame_begin(*this, iso, merged_);
+    for (i64 sum = 0; sum < w + h - 1; ++sum)
+        for (i64 x = 0; x < w; ++x) {
+            i64 y = sum - x;
+            if (y < 0 or y >= h)
+                continue;
+            const WorldElement& elem = get(x, y);
 
-    // Visible range.
-    const TileRange vrange = iso.visible_range(0);
-    const i64 x0 = std::max<i64>(0, vrange.x0);
-    const i64 x1 = std::min<i64>(w - 1, vrange.x1);
-    const i64 y0 = std::max<i64>(0, vrange.y0);
-    const i64 y1 = std::min<i64>(h - 1, vrange.y1);
+            // if (elem.stacked_tiles[0] == END)// and !iso.is_cullable(0, { static_cast<f32>(x), static_cast<f32>(y) }))
+            //     iso.draw_tile(0, 53, { static_cast<f32>(x), static_cast<f32>(y) });
 
-    if (batch_statics_debug_) {
-        // F9: reference path — everything through the raylib batch, exactly
-        // like the old tree (static stacks + transitions interleaved per cell).
-        for (i64 sum = x0 + y0; sum <= x1 + y1; ++sum)
-            for (i64 x = std::max<i64>(x0, sum - y1); x <= std::min<i64>(x1, sum - y0); ++x) {
-                const i64 y = sum - x;
-                draw_tile_stack(get_ref((usize)x, (usize)y), f32_2{ (f32)x, (f32)y });
-                if (!player_transition.empty()
-                    and static_cast<i64>(player_transition.position.x + 0.5f) == x
-                    and static_cast<i64>(player_transition.position.y + 0.5f) == y)
-                    draw_tile_stack(player_transition.elem, player_transition.position);
-                for (const WorldTransition& tran : tile_transitions)
-                    if (static_cast<i64>(tran.position.x + 0.5f) == x
-                        and static_cast<i64>(tran.position.y + 0.5f) == y)
-                        draw_transition(tran);
-            }
-        return;
-    }
+            draw_tile_stack(elem, f32_2{ static_cast<f32>(x), static_cast<f32>(y) });
+            
+            if (static_cast<i64>(player_transition.position.x + 0.5f) == x and static_cast<i64>(player_transition.position.y + 0.5f) == y)
+                draw_tile_stack(player_transition.elem, player_transition.position);
 
-    // Bucket transitions by their rounded cell (same as before).
-    draw_cells.clear();
-    if (!player_transition.empty())
-        draw_cells.push_back({
-            static_cast<usize>(player_transition.position.y + 0.5f) * w
-            + static_cast<usize>(player_transition.position.x + 0.5f),
-            &player_transition
-        });
-    for (const WorldTransition& tran : tile_transitions)
-        draw_cells.push_back({
-            static_cast<usize>(tran.position.y + 0.5f) * w
-            + static_cast<usize>(tran.position.x + 0.5f),
-            &tran
-        });
-    for (usize i = 1; i < draw_cells.size(); ++i) {
-        const DrawCell key = draw_cells[i];
-        usize j = i;
-        while (j > 0 and draw_cells[j - 1].idx > key.idx) {
-            draw_cells[j] = draw_cells[j - 1];
-            --j;
+            for (const WorldTransition& tran : tile_transitions)
+                if (static_cast<i64>(tran.position.x + 0.5f) == x and static_cast<i64>(tran.position.y + 0.5f) == y)
+                    draw_tile_stack(tran.elem, tran.position);
         }
-        draw_cells[j] = key;
-    }
-
-    // Fast path (TODO 3.6): no active transitions — the entire VBO is the
-    // whole static scene. One draw call, no per-cell walk. Off-screen quads
-    // are clipped by the GPU for nearly free, so no CPU culling is needed.
-    if (draw_cells.empty()) {
-        cache_.begin_raw_draw();
-        cache_.draw_whole();
-        cache_.end_raw_draw();
-        return;
-    }
-
-    // Interleave static segments and transition draws in painter's order.
-    // The VBO is laid out in painter's order, so a run of consecutive static
-    // cells is one contiguous vertex span: merge each run into a single draw
-    // call (minor off-screen overdraw at the visible-rect fringe is
-    // GPU-clipped for free).
-    cache_.begin_raw_draw();
-    bool in_raw = true;
-    int run_off = -1, run_end = 0;
-    auto flush_run = [&]() {
-        if (run_off >= 0)
-            cache_.draw_segment(run_off, run_end - run_off);
-        run_off = -1;
-    };
-
-    for (i64 sum = x0 + y0; sum <= x1 + y1; ++sum)
-        for (i64 x = std::max<i64>(x0, sum - y1); x <= std::min<i64>(x1, sum - y0); ++x) {
-            const i64 y = sum - x;
-            const usize ci = static_cast<usize>(y) * w + static_cast<usize>(x);
-
-            // Binary search for transitions on this cell.
-            usize lo = 0, hi = draw_cells.size();
-            while (lo < hi) {
-                const usize mid = (lo + hi) / 2;
-                if (draw_cells[mid].idx < ci) lo = mid + 1;
-                else hi = mid;
-            }
-            const usize range_begin = lo;
-            while (lo < draw_cells.size() and draw_cells[lo].idx == ci) ++lo;
-            const usize range_end = lo;
-
-            // Static content of this cell (raw GL). Re-enter the raw path if
-            // transitions on an earlier cell ended it. Accumulated into the
-            // current run; flushed when a transition cell (or the end) is hit.
-            if (cache_.has_cell((usize)x, (usize)y)) {
-                if (!in_raw) { cache_.begin_raw_draw(); in_raw = true; }
-                CacheCellRec rec = cache_.cell_rec((usize)x, (usize)y);
-                if (run_off < 0) run_off = rec.offset;
-                run_end = rec.offset + rec.count;
-            }
-
-            // Transitions at this cell (batch path) break the static run.
-            if (range_begin != range_end) {
-                flush_run();
-                if (in_raw) { cache_.end_raw_draw(); in_raw = false; }
-                for (usize i = range_begin; i < range_end; ++i)
-                    draw_transition(*draw_cells[i].t);
-            }
-        }
-
-    flush_run();
-    if (in_raw) cache_.end_raw_draw();
 }
 
 void World::step_animations() {
-    bool changed = false;
     for (WorldElement& elem : world)
         for (i64 i = 0; i < elem.stacked_tiles.size() and elem.stacked_tiles[i] != END; ++i)
             if (elem.stacked_tiles[i] != SKIP) {
                 if (elem.animation_steps[i] == 0)
                     continue;
                 elem.anim_step[i] = (elem.anim_step[i] + 1) % elem.animation_steps[i];
-                changed = true;
             }
-    if (changed)
-        cache_.note_anim_step();
-}
-
-void World::update_player_frame() {
-    auto& sprite = player_transition.elem;
-    const unsigned frames = sprite.animation_steps[0];
-    const unsigned ticks_per_pose = sprite.stacked_tiles[0] == El::PLAYER_MOVE_FAST().stacked_tiles[0] ? 1 : 2;
-    if (frames)
-        sprite.anim_step[0] = (player_ticks / ticks_per_pose) % frames;
-}
-
-void World::set_player_running(bool running) {
-    if (!is_player_moving()) {
-        player_ticks = 0;
-        return;
-    }
-    const auto sprite = El::PLAYER_MOVING(player_transition.increment, running);
-    if (player_transition.elem.stacked_tiles[0] != sprite.stacked_tiles[0]) {
-        player_transition.elem = sprite;
-        update_player_frame();
-    }
 }
 
 void World::step_transitions() {
-    auto advance = [this](WorldTransition& tran) {
-        // Position and duration belong to the whole stack, not individual tiers.
-        tran.position.x += tran.increment.x;
-        tran.position.y += tran.increment.y;
-        if (tran.anim_steps_left > 0)
-            --tran.anim_steps_left;
-        if (tran.anim_steps_left == 0 && !tran.on_end.empty())
-            set(tran.end_x, tran.end_y, tran.on_end);
-    };
-
     for (WorldTransition& tran : tile_transitions) {
-        for (usize i = 0; i < tran.elem.stacked_tiles.size() && tran.elem.stacked_tiles[i] != END; ++i) {
-            const u8 frames = tran.elem.animation_steps[i];
-            if (tran.elem.stacked_tiles[i] != SKIP && frames)
-                tran.elem.anim_step[i] = (tran.elem.anim_step[i] + 1) % frames;
+        for (i64 i = 0; i < tran.elem.stacked_tiles.size() and tran.elem.stacked_tiles[i] != END; ++i)
+            if (tran.elem.stacked_tiles[i] != SKIP) {
+                tran.position.x += tran.increment.x;
+                tran.position.y += tran.increment.y;
+                if (tran.elem.animation_steps[i])
+                    tran.elem.anim_step[i] = (tran.elem.anim_step[i] + 1) % tran.elem.animation_steps[i];
+                --tran.anim_steps_left;
+
+                if (tran.anim_steps_left == 0 and !tran.on_end.stacked_tiles.empty())
+                    set(tran.end_x, tran.end_y, tran.on_end);
         }
-        advance(tran);
     }
-    tile_transitions.erase(std::remove_if(tile_transitions.begin(), tile_transitions.end(), [](const WorldTransition& tran) {
+
+    tile_transitions.erase(std::remove_if(tile_transitions.begin(), tile_transitions.end(), [this] (const WorldTransition& tran) {
         return tran.anim_steps_left == 0;
     }), tile_transitions.end());
 
-    if (!player_transition.empty()) {
-        ++player_ticks;
-        update_player_frame();
-        advance(player_transition);
-        if (player_transition.anim_steps_left == 0)
-            player_transition.clear();
+    if (player_transition.empty())
+        return;
+
+    player_transition.position.x += player_transition.increment.x;
+    player_transition.position.y += player_transition.increment.y;
+    player_transition.elem.anim_step[0] = (player_transition.elem.anim_step[0] + 1) % player_transition.elem.animation_steps[0];
+    --player_transition.anim_steps_left;
+    
+    if (player_transition.anim_steps_left == 0) {
+        set(player_transition.end_x, player_transition.end_y, player_transition.on_end);
+        player_transition.clear();
     }
 }
