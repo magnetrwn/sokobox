@@ -26,13 +26,26 @@ build() {
 
 package() (
     local target=$1 dir=build/$1 archive=sokobox-amd64-$1.zip
+    # Fix the PE timestamp written by MinGW when linking and stripping.
+    export SOURCE_DATE_EPOCH=946684800
     build "$target" "$dir"
     mkdir -p dist
     local stage
     stage=$(mktemp -d "$dir/package.XXXXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
     cmake --install "$dir" --prefix "$PWD/$stage/game" --strip --config Release
-    (cd "$stage/game" && zip -q -9 -D -r "../$archive" .)
+    # Store a fingerprint of build inputs as the ZIP comment for release checks.
+    local inputs
+    inputs=$(find CMakeLists.txt build.sh src extern static -type f -print0 |
+        LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+    (
+        cd "$stage/game"
+        # Stable metadata keeps unchanged assets from churning in Git.
+        export TZ=UTC LC_ALL=C
+        find . -type f -exec touch -d "@$SOURCE_DATE_EPOCH" {} +
+        find . -type f | sort | zip -q -9 -X "../$archive" -@
+        zip -q -z "../$archive" <<<"inputs-sha256=$inputs"
+    )
     mv "$stage/$archive" "dist/$archive"
     echo "Created dist/$archive"
 )

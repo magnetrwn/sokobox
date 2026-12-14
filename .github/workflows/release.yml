@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to build and publish (for example v1.0.0)
+        description: Existing tag containing the release ZIPs (for example v1.0.0)
         required: true
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
@@ -21,7 +21,7 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  build:
+  publish:
     if: github.event.deleted != true
     runs-on: ubuntu-24.04
     steps:
@@ -35,35 +35,20 @@ jobs:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
 
-      - name: Install build and test dependencies
+      - name: Check tagged archives
         run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ g++-mingw-w64-x86-64 libx11-dev \
-            zip unzip xvfb xauth libgl1-mesa-dri libglx-mesa0
-
-      - name: Build and verify both archives
-        run: |
-          ./build.sh all
-          ./tests/check_dist.sh
-          xvfb-run -a ./tests/run_push_test.sh
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: sokobox-amd64
-          path: dist/*.zip
-          if-no-files-found: error
-          compression-level: 0
-
-  publish:
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: sokobox-amd64
-          path: dist
+          inputs=$(find CMakeLists.txt build.sh src extern static -type f -print0 |
+            LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          for archive in dist/sokobox-amd64-{linux,windows}.zip; do
+            if [[ ! -f "$archive" || -L "$archive" ]]; then
+              echo "::error::Missing $archive in this tag. Run ./build.sh all and commit dist/ before tagging."
+              exit 1
+            fi
+            unzip -tqq "$archive"
+            if [[ "$(unzip -z "$archive" | tail -n 1)" != "inputs-sha256=$inputs" ]]; then
+              echo "::warning::$archive may be stale. Check that it was built from the tagged source."
+            fi
+          done
 
       - name: Publish archives on the tagged release
         env:

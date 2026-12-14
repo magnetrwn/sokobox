@@ -12,7 +12,7 @@ Extract the ZIP for your platform into a writable folder and run `sokobox` or `s
 
 ## Building on Linux amd64
 
-Use CMake 3.22 or newer and a C++17 compiler. On Ubuntu, install the following packages for both targets.
+Use CMake 3.22 or newer and a C++17 compiler. The following Ubuntu packages supply the build tools. The bundled Windows Raylib archive requires a MinGW-w64 runtime that provides `stat64i32`. Local Windows packages were built with MinGW-w64 GCC 16.2 on Arch Linux.
 
 ```sh
 sudo apt-get install build-essential cmake ninja-build rsync zip unzip libx11-dev g++-mingw-w64-x86-64
@@ -31,9 +31,18 @@ Run `./tests/check_dist.sh` after building both archives. Run `./tests/run_push_
 
 ## Releases
 
-Push a tag such as `v1.0.0` to trigger **Release Sokobox**. For a manual run, open **Actions → Release Sokobox → Run workflow** and enter an existing tag in the `tag` field. Both paths build the tagged checkout, so the tag must include the packaging scripts.
+Release ZIPs are tracked in `dist/`. Before tagging, run these commands on a Linux amd64 host with a compatible MinGW-w64 toolchain.
 
-The workflow runs `./build.sh all`, checks both ZIPs, and runs the Linux gameplay tests under Xvfb. After those checks pass, a separate publishing job creates a GitHub release with generated notes and attaches both archives. Running it again for an existing release replaces the two matching ZIPs and preserves its notes. The workflow uses the repository's built-in token and needs permission to write release assets.
+```sh
+./build.sh all
+./tests/check_dist.sh
+./tests/run_push_test.sh
+git add dist/
+```
+
+Commit both ZIPs with the source they were built from, then push the commit and a new tag such as `v0.1.2`. For a manual release, open **Actions → Release Sokobox → Run workflow** and enter an existing tag that contains both ZIPs.
+
+The workflow checks out the selected tag and publishes its two ZIPs directly. It fails on missing or corrupt archives and warns if the build input fingerprint in a ZIP comment differs from the tagged files. A rerun replaces the matching assets on an existing release and keeps its notes. No compiler is needed on the runner.
 
 ## Game Rules
 

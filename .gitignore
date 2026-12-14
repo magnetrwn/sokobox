@@ -2,4 +2,5 @@ compile_commands.json
 bin/
 build/
 .cache/
-dist/
+/dist/*
+!/dist/*.zip
