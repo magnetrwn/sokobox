@@ -104,7 +104,7 @@ void Editor::palette() {
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
         }
         if (id == 55)
-            label(pos.x + 48, pos.y + 10, "Player start", hover && brush != id ? skin.navy : IM_COL32_WHITE);
+            label(pos.x + 48, pos.y + 10, "Player start", hover && brush != id ? skin.navy : skin.cream);
         ui::PopID();
     };
     item(55);

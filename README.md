@@ -12,6 +12,12 @@ To get started with building from source, you can download this repository and i
 
 Choose **New Game** to browse the levelsets. The included **First Steps** set contains an untimed puzzle and a two-minute puzzle. Options control camera following and the FPS display for this session. Use the mouse or arrow keys and Enter to navigate.
 
+## Theme
+
+**Options** has independent **Base hue** and **Contrast hue** sliders. Each Reset restores that slider’s original hue. Changes are saved to the running game's `sokobox.ini`. When using `build.sh`, edit `build/sokobox.ini` after the first build. The script uses `static/sokobox.ini` for new installations and keeps existing settings.
+
+In `[Settings.Theme]`, use `BASE_HUE`, `BASE_SATURATION`, and `BASE_VALUE` for backgrounds, floors and dark buttons. Use `CONTRAST_HUE`, `CONTRAST_SATURATION`, and `CONTRAST_VALUE` for text and primary buttons. Hue is an integer from 0 to 359 degrees. Saturation and value are integer percentages from 0 to 100. The two button colors serve as references for the lighter and darker shades in each group. Missing or invalid fields use their original defaults. Restart after editing the file.
+
 ## Game Rules
 
 Push each crate onto a shadow of the same color. Matching all shadows of a color lowers its gates. Moving a crate off a shadow raises them again when clear. Fill every shadow to finish. Collectible goals are reserved for later.

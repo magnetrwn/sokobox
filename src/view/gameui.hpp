@@ -8,6 +8,7 @@ enum class Command { None, Browse, Load, Exit, Home, Options, Restart, Next, Edi
 class GameUI {
     MenuScene scene;
     Editor& editor;
+    bool huesChanged = false, saveFailed = false;
     Command home();
     Command options();
     Command levels(const LevelLibrary& library);

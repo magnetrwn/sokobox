@@ -46,10 +46,31 @@ bool button(const char* label, float x, float y, float w, float h, bool primary 
     rect(x, y, w, h,
          primary ? (hover ? skin.cream : skin.gold)
                  : (hover ? skin.hover : skin.button));
-    rect(x, y, w, 3, primary ? skin.cream : (hover ? skin.mint : skin.bevel));
+    rect(x, y, w, 3, primary ? skin.cream : (hover ? skin.hoverHighlight : skin.bevel));
     float font = h >= 50 ? 24 : 17;
     centered(x + w / 2, y + (h - font) / 2, label, primary ? skin.ink : skin.cream, font);
     return pressed;
+}
+
+void hue_slider(const char* label, float left, float track, int& hue, int reset) {
+    ui::PushID(label);
+    rect(left - 3, track - 3, 216, 30, skin.ink);
+    for (int i = 0; i < 6; ++i) {
+        ImU32 a = ImColor::HSV(i / 6.f, 0.6f, 0.74f);
+        ImU32 b = ImColor::HSV((i + 1) / 6.f, 0.6f, 0.74f);
+        ui::GetWindowDrawList()->AddRectFilledMultiColor(
+            {left + i * 35, track}, {left + (i + 1) * 35, track + 24}, a, b, b, a);
+    }
+    ui::SetCursorScreenPos({left, track});
+    ui::SetNextItemWidth(210);
+    for (auto slot : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive})
+        ui::PushStyleColor(slot, IM_COL32_BLACK_TRANS);
+    ui::SliderInt("##hue", &hue, 0, 359, "", ImGuiSliderFlags_NoInput);
+    ui::PopStyleColor(3);
+    if (button("Reset", left + 230, track - 16, 90, 40))
+        hue = reset;
+    text(left, track - 25, std::string(label) + "   " + std::to_string(hue) + "°", skin.cream);
+    ui::PopID();
 }
 
 void backdrop() {
@@ -68,8 +89,8 @@ void backdrop() {
     for (usize i = 0; i < stars.size(); ++i) {
         float x = roundf(stars[i].x * width()), y = roundf(stars[i].y * height());
         if (i % 9 == 0) {
-            rect(x - 3, y, 9, 3, skin.muted);
-            rect(x, y - 3, 3, 9, skin.muted);
+            rect(x - 3, y, 9, 3, skin.brightStar);
+            rect(x, y - 3, 3, 9, skin.brightStar);
         } else
             rect(x, y, 3, 3, skin.star);
     }
@@ -157,7 +178,7 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : scene(iso), editor(ed
     style.FontSizeBase = 18;
     style.WindowBorderSize = 0;
     style.WindowPadding = {0, 0};
-    theme::apply(theme::defaultHue);
+    theme::apply(theme::load());
     if (!ImGui_ImplOpenGL3_Init("#version 330"))
         throw std::runtime_error("Cannot initialize ImGui renderer");
 }
@@ -186,34 +207,28 @@ Command GameUI::home() {
 
 Command GameUI::options() {
     float x = width() / 2, y = height() / 2;
-    centered(x, y - 227, "Options", skin.gold, 32);
-    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 155, 320, 50))
+    centered(x, y - 232, "Options", skin.gold, 32);
+    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 178, 320, 50))
         follow = !follow;
-    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 87, 320, 50))
+    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 110, 320, 50))
         stats = !stats;
-    int hue = skin.hue;
-    const float left = x - 160, track = y + 7;
-    rect(left - 3, track - 3, 216, 30, skin.ink);
-    for (int i = 0; i < 6; ++i) {
-        ImU32 a = ImColor::HSV(i / 6.f, 0.6f, 0.74f);
-        ImU32 b = ImColor::HSV((i + 1) / 6.f, 0.6f, 0.74f);
-        ui::GetWindowDrawList()->AddRectFilledMultiColor(
-            {left + i * 35, track}, {left + (i + 1) * 35, track + 24}, a, b, b, a);
+    rect(x - 172, y - 45, 344, 142, skin.panel);
+    auto colors = skin.settings;
+    hue_slider("Base hue", x - 160, y - 10, colors.base.hue, theme::defaultBase.hue);
+    hue_slider("Contrast hue", x - 160, y + 58, colors.contrast.hue, theme::defaultContrast.hue);
+    if (colors.base.hue != skin.settings.base.hue || colors.contrast.hue != skin.settings.contrast.hue) {
+        theme::apply(colors);
+        huesChanged = true;
     }
-    ui::SetCursorScreenPos({left, track});
-    ui::SetNextItemWidth(210);
-    for (auto slot : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive})
-        ui::PushStyleColor(slot, IM_COL32_BLACK_TRANS);
-    ui::SliderInt("##hue", &hue, 0, 359, "", ImGuiSliderFlags_NoInput);
-    ui::PopStyleColor(3);
-    if (button("Reset", x + 70, y - 10, 90, 40))
-        hue = theme::defaultHue;
-    text(left, y - 19, "UI hue   " + std::to_string(hue) + "°", skin.cream);
-    if (hue != skin.hue)
-        theme::apply(hue);
-    centered(x, y + 65, "WASD   Move     /     Shift   Run     /     R   Restart", skin.cream);
-    centered(x, y + 95, "Drag   Pan     /     Wheel   Zoom     /     Right click   Center", skin.muted);
-    return button("Back", x - 100, y + 159, 200, 44, true) ? Command::Home : Command::None;
+    if (huesChanged && (!ui::IsAnyItemActive() || IsKeyPressed(KEY_ESCAPE))) {
+        saveFailed = !theme::save_hues(colors);
+        huesChanged = false;
+    }
+    if (saveFailed)
+        centered(x, y + 230, "Could not save hues to sokobox.ini", skin.gold);
+    centered(x, y + 104, "WASD   Move     /     Shift   Run     /     R   Restart", skin.cream);
+    centered(x, y + 131, "Drag   Pan     /     Wheel   Zoom     /     Right click   Center", skin.muted);
+    return button("Back", x - 100, y + 171, 200, 44, true) ? Command::Home : Command::None;
 }
 
 Command GameUI::levels(const LevelLibrary& library) {

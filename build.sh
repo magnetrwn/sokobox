@@ -3,7 +3,11 @@
 set -e
 
 mkdir -p build
-rsync -a --no-times static/ build/
+# Keep the player's settings across rebuilds.
+rsync -a --no-times --exclude=/sokobox.ini static/ build/
+if [[ ! -e build/sokobox.ini ]]; then
+    cp static/sokobox.ini build/
+fi
 
 if command -v ninja >/dev/null 2>&1; then
     GENERATOR="Ninja"
