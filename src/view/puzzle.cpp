@@ -26,7 +26,7 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
             shadows.push_back(i);
             ++colors[tile - 40].targets;
         } else if (tile >= 45 && tile < 55) {
-            gates.push_back(i);
+            gates.push_back({i, tile >= 50});
             ++colors[(tile - 45) % 5].gates;
         }
     }
@@ -51,14 +51,15 @@ void Puzzle::update_gates(bool animate) {
             ++matched;
         }
     }
-    for (usize index : gates) {
+    for (auto [index, initially_open] : gates) {
         const auto& cell = world.data()[index];
         int tile = cell.stacked_tiles[0], color = (tile - 45) % 5;
         auto& circuit = colors[color];
-        // Unwired gates retain their authored state. Never close on an occupant.
-        bool open = circuit.targets ? circuit.active() : tile >= 50;
-        if (cell.stacked_tiles[1] != WorldElement::END)
-            open = true;
+        // Derive the desired state from the level on every check, even after a delayed close.
+        // On load the player hasn't been added to the stack yet.
+        const bool occupied = cell.stacked_tiles[1] != WorldElement::END ||
+                              (!animate && initially_open && index == info.y * info.width + info.x);
+        const bool open = occupied || (initially_open != circuit.active());
         if (open)
             ++circuit.open;
         if (open == (tile >= 50))

@@ -329,7 +329,7 @@ Command GameUI::hud(const Puzzle& p) {
         text(x, h - 32,
              !c.gates            ? "No gate"
              : c.gates == c.open ? "Gate open"
-             : c.open            ? "Partial"
+             : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
                                  : "Closed",
              skin.muted, 15);
         x += std::min(138.f, (w - 266) / count);

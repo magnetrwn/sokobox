@@ -86,6 +86,39 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
     direction = KEY_S;
 }
 
+static void test_opposite_gates(IsometricView& iso, MergedTexture& merged) {
+    Editor editor(iso, merged);
+    editor.paint(0, 0, 45);
+    editor.paint(1, 0, 50);
+    editor.paint(2, 0, 52); // No shadows for this color.
+    editor.paint(3, 0, 41); // Keep the puzzle playable after matching red.
+    editor.paint(5, 3, 50);
+    editor.paint(5, 3, 35);
+    editor.paint(6, 3, 40);
+    Puzzle game(editor.level(), iso, merged, &editor.board());
+    auto open = [&](int x, int y) { return game.world.get(x, y).stacked_tiles[0] == 50; };
+    check(!open(0, 0) && open(1, 0) && open(5, 3), "Placed gate states lost");
+    move(game, KEY_D); // The player now stands on the gate the crate just left.
+    check(open(0, 0) && !open(1, 0) && open(5, 3) && game.colors[0].open == 2,
+          "Opposite gates failed to switch or closed on the player");
+    move(game, KEY_W);
+    check(!open(5, 3) && game.colors[0].open == 1, "Vacated gate stayed open");
+    move(game, KEY_D);
+    move(game, KEY_S);
+    check(!open(0, 0) && open(1, 0) && open(5, 3) && game.world.get(2, 0).stacked_tiles[0] == 52,
+          "Breaking the match did not restore the placed gates");
+
+    editor.paint(6, 3, 35);
+    editor.paint(4, 3, 50);
+    Puzzle loaded(editor.level(), iso, merged, &editor.board());
+    check(loaded.world.get(0, 0).is_walkable() && !loaded.world.get(1, 0).is_walkable() &&
+              loaded.colors[0].open == 3,
+          "Prefilled shadows should invert only unoccupied gates");
+    move(loaded, KEY_W);
+    check(loaded.colors[0].open == 2, "Spawn gate did not close after departure");
+    direction = KEY_S;
+}
+
 static void test_editor(IsometricView& iso, MergedTexture& merged, const std::string& root) {
     Editor editor(iso, merged);
     editor.set.name = "Workshop";
@@ -412,6 +445,7 @@ static void test_pushes(float size, const char* root) {
     auto merged = MergedTexture::build({&graphics, &animated, &items, &player});
     if (size == 128) {
         test_levels(iso, merged);
+        test_opposite_gates(iso, merged);
         if (root)
             test_editor(iso, merged, root);
     }

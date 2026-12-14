@@ -8,7 +8,12 @@ struct Circuit {
 };
 
 class Puzzle {
-    std::vector<usize> shadows, gates;
+    struct Gate {
+        usize index;
+        bool initially_open;
+    };
+    std::vector<usize> shadows;
+    std::vector<Gate> gates;
     double transition_time = 0;
     void update_gates(bool animate);
 

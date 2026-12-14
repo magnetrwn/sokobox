@@ -14,6 +14,15 @@ A levelset descriptor is structured as follows:
 + `[Set.Overview]`, an overview section containing settings shared by all levels 
 + `[Set.Levels.#]`, a section for each level settings, where `#` matches the `LEVEL_ID` integer
 
+## Metal gates
+
+Place a raised gate to block a passage or a lowered gate to leave it open.
+When every shadow of a color holds a matching crate, each gate of that color
+switches to the opposite of its placed state. This also applies to crates
+already on shadows at level start. Breaking the match restores the placed
+states. A gate waits to close until the player or crate on it moves away.
+Gates with no shadows of their color stay as placed.
+
 ## Example levelset
 
 ### `LevelSet123/levelset.ini`
