@@ -70,7 +70,7 @@ public:
 
         {
             cereal::BinaryInputArchive rawArchive(rawStream);
-            usize w, h;
+            std::uint64_t w, h;
             cereal::size_type cells;
             rawArchive(w, h, cells);
             if (!w || !h || w > 1048576 / h || cells != w * h)

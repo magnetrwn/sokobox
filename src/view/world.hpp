@@ -295,7 +295,15 @@ public:
 
     friend class StaticTileCache;
 
-    template<class Archive> void serialize(Archive& ar) { ar(w, h, world); }
+    // Keep the original amd64 file format even when size_t is 32 bits (wasm32).
+    template<class Archive> void serialize(Archive& ar) {
+        std::uint64_t width = w, height = h;
+        ar(width, height, world);
+        if constexpr (Archive::is_loading::value) {
+            w = static_cast<usize>(width);
+            h = static_cast<usize>(height);
+        }
+    }
 };
 
 using El = WorldElement::WorldElementInit;
