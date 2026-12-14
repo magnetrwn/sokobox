@@ -336,11 +336,15 @@ static void test_gate_slide(IsometricView& iso, MergedTexture& merged, RenderTex
 }
 
 static void test_floor(Atlas& graphics, RenderTexture2D target) {
-    CheckerFloor floor;
+    Color dark = {55, 65, 99, 255}, light = {62, 72, 107, 255};
+    CheckerFloor floor(dark, light);
     IsometricView view({512, 512}, {212, 48});
     view.load(graphics, 80.f / 18);
     for (float scale : {1.f, 1.137f}) {
         if (scale != 1.f) {
+            dark = {99, 55, 65, 255};
+            light = {107, 62, 72, 255};
+            floor.set_colors(dark, light);
             view.set_camera({1.25f, 0.75f});
             view.update_scale(scale, 0);
         }
@@ -361,7 +365,7 @@ static void test_floor(Atlas& graphics, RenderTexture2D target) {
                     continue;
                 Color sample = GetImageColor(image, px, image.height - 1 - py);
                 bool inside = x >= 0 && x < 4 && y >= 0 && y < 3;
-                Color expected = !inside ? BLACK : (x + y) % 2 ? Color{62, 72, 107, 255} : Color{55, 65, 99, 255};
+                Color expected = !inside ? BLACK : (x + y) % 2 ? light : dark;
                 check(ColorToInt(sample) == ColorToInt(expected), "Floor checker misaligned or out of bounds");
             }
         }

@@ -5,6 +5,7 @@
 #include "util.hpp"
 #include "actionmgr.hpp"
 #include "gameui.hpp"
+#include "theme.hpp"
 #include "checkerfloor.hpp"
 #include <memory>
 
@@ -92,7 +93,7 @@ int main() {
         }
 
         Editor editor(isometric, merged);
-        CheckerFloor floor;
+        CheckerFloor floor(theme::skin.darkFloor, theme::skin.lightFloor);
         GameUI ui(isometric, editor);
         LevelLibrary library;
         std::unique_ptr<Puzzle> puzzle;
@@ -103,7 +104,7 @@ int main() {
         bool quit = false, dragging = false;
         while (!quit && !WindowShouldClose()) {
             BeginDrawing();
-            ClearBackground(Color{0x3a, 0x44, 0x66, 0xff});
+            ClearBackground(theme::skin.background);
             if (ui.screen == Screen::Play) {
                 Puzzle& game = *puzzle;
                 const float dt = GetFrameTime();
@@ -151,6 +152,7 @@ int main() {
                 isometric.step_camera(dt, 0, following ? speed : 0.f, top_bar);
                 if (IsKeyPressed(KEY_F9))
                     game.world.toggle_batch_statics();
+                floor.set_colors(theme::skin.darkFloor, theme::skin.lightFloor);
                 floor.draw(isometric, game.world.width(), game.world.height());
                 game.world.draw();
             }

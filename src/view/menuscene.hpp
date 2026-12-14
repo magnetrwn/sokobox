@@ -1,5 +1,6 @@
 #pragma once
 #include "world.hpp"
+#include "theme.hpp"
 #include "uisprite.hpp"
 
 // A screen-space vignette. Only the atlas references are shared with gameplay.
@@ -38,7 +39,7 @@ class MenuScene {
         for (float y = cy - ceilf(cy / (tile / 2)) * tile / 2; y < h + tile / 4; y += tile / 2)
             for (float x = cx - ceilf(cx / tile) * tile; x < w + tile / 2; x += tile)
                 draw->AddQuadFilled({x, y - tile / 4}, {x + tile / 2, y}, {x, y + tile / 4},
-                                    {x - tile / 2, y}, IM_COL32(105, 121, 177, 42));
+                                    {x - tile / 2, y}, theme::skin.diamond);
 
         const float step = dt * 2.4f;
         distance += step;

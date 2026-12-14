@@ -1,3 +1,4 @@
+#include "theme.hpp"
 #include "uisprite.hpp"
 #include "editor.hpp"
 #include <imgui.h>
@@ -5,9 +6,7 @@
 
 namespace {
 namespace ui = ImGui;
-const ImU32 navy = IM_COL32(19, 25, 48, 255), panel = IM_COL32(33, 40, 73, 255);
-const ImU32 gold = IM_COL32(255, 201, 97, 255), mint = IM_COL32(108, 235, 194, 255),
-            muted = IM_COL32(174, 190, 224, 255);
+using theme::skin;
 constexpr float side = 244, top = 60, tools = 55, foot = 58;
 
 void box(float x, float y, float w, float h, ImU32 color) {
@@ -19,9 +18,9 @@ void label(float x, float y, const std::string& value, ImU32 color) {
 bool button(const char* name, float x, float y, float width, bool active = false) {
     ui::SetCursorScreenPos({x, y});
     if (active) {
-        ui::PushStyleColor(ImGuiCol_Button, gold);
-        ui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(255, 236, 190, 255));
-        ui::PushStyleColor(ImGuiCol_Text, navy);
+        ui::PushStyleColor(ImGuiCol_Button, skin.gold);
+        ui::PushStyleColor(ImGuiCol_ButtonHovered, skin.selected);
+        ui::PushStyleColor(ImGuiCol_Text, skin.navy);
     }
     bool clicked = ui::Button(name, {width, 34});
     if (ui::IsItemHovered())
@@ -77,8 +76,8 @@ struct Grid {
 
 void Editor::palette() {
     float h = ui::GetIO().DisplaySize.y;
-    box(0, top, side, h - top - foot, panel);
-    label(16, top + 15, "Block select", gold);
+    box(0, top, side, h - top - foot, skin.panel);
+    label(16, top + 15, "Block select", skin.gold);
     ui::SetCursorScreenPos({10, top + 47});
     ui::BeginChild("palette", {side - 10, h - top - foot - 50});
     auto* draw = ui::GetWindowDrawList();
@@ -94,25 +93,25 @@ void Editor::palette() {
             ui::SetTooltip("%s", id == WorldElement::SKIP ? "Shift + left click to leave one tier empty"
                                                          : block_name(id).c_str());
         }
-        box(pos.x, pos.y, w, 38, brush == id ? gold : hover ? muted : IM_COL32(60, 73, 114, 255));
+        box(pos.x, pos.y, w, 38, brush == id ? skin.gold : hover ? skin.muted : skin.brush);
         if (brush == id)
-            box(pos.x + 2, pos.y + 2, w - 4, 34, navy);
+            box(pos.x + 2, pos.y + 2, w - 4, 34, skin.navy);
         if (id == WorldElement::SKIP) {
-            label(pos.x + 4, pos.y + 10, "Gap", mint);
+            label(pos.x + 4, pos.y + 10, "Gap", skin.mint);
         } else {
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
             ui_sprite(iso.atlas_ref(id == 55 ? 3 : 0), id == 55 ? 0 : id, pos.x + 19, pos.y + 19, 36);
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
         }
         if (id == 55)
-            label(pos.x + 48, pos.y + 10, "Player start", hover && brush != id ? navy : IM_COL32_WHITE);
+            label(pos.x + 48, pos.y + 10, "Player start", hover && brush != id ? skin.navy : IM_COL32_WHITE);
         ui::PopID();
     };
     item(55);
     const char* titles[] = {"Crates", "Shadows", "Gates", "Lowered gates", "Walls & blocks"};
     for (int group = 0; group < 5; ++group) {
         ui::Dummy({0, 2});
-        ui::TextColored(ImColor(muted), "%s", titles[group]);
+        ui::TextColored(ImColor(skin.muted), "%s", titles[group]);
         // Sprite 34 is fully transparent and would create an invisible wall.
         for (int i = 0; i < (group == 4 ? 34 : 5); ++i) {
             if (i % 5)
@@ -130,7 +129,7 @@ void Editor::preview() {
     const auto& l = level();
     float left = side, right = w, upper = top + tools, lower = h - foot;
     float areaW = right - left, areaH = lower - upper;
-    box(left, upper, areaW, areaH, IM_COL32(43, 54, 88, 255));
+    box(left, upper, areaW, areaH, skin.canvas);
     ui::SetCursorScreenPos({left, upper});
     ui::InvisibleButton("canvas", {areaW, areaH},
                         ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
@@ -217,8 +216,8 @@ void Editor::preview() {
                 if (p.x + size < left || p.x - size > right || p.y + size < upper || p.y - size * 4 > lower)
                     continue;
                 if (!pass) {
-                    grid.cell(p, sum % 2 ? IM_COL32(62, 78, 119, 255) : IM_COL32(69, 86, 129, 255),
-                              IM_COL32(40, 52, 84, 255));
+                    grid.cell(p, sum % 2 ? skin.darkCell : skin.lightCell,
+                              skin.line);
                     continue;
                 }
                 p.y -= grid.footprintOffset();
@@ -239,8 +238,8 @@ void Editor::preview() {
                 }
                 if (!diamond && size >= 32 && cell.stack_size() > 1) {
                     const float bx = p.x + size / 2 - 19, by = p.y - size / 2 + 2;
-                    box(bx, by, 17, 18, navy);
-                    label(bx + 3, by, std::to_string(cell.stack_size()), gold);
+                    box(bx, by, 17, 18, skin.navy);
+                    label(bx + 3, by, std::to_string(cell.stack_size()), skin.gold);
                 }
                 if (x == int(l.x) && y == int(l.y))
                     ui_sprite(iso.atlas_ref(IsometricView::PLAYER_ATLAS), 0, p.x,
@@ -250,14 +249,14 @@ void Editor::preview() {
     }
     draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
     if (valid)
-        grid.cell(grid.project(mx, my), IM_COL32(255, 220, 150, 46), gold, 3);
+        grid.cell(grid.project(mx, my), skin.cursor, skin.gold, 3);
     draw->PopClipRect();
     if (valid) {
         const auto depth = board().get_ref(mx, my).stack_size();
         const float y = io.MousePos.y > lower - 40 ? upper + 5 : lower - 33;
-        box(left + 6, y, 210, 28, navy);
+        box(left + 6, y, 210, 28, skin.navy);
         label(left + 14, y + 5, std::to_string(mx) + ", " + std::to_string(my) +
-              "   Stack " + std::to_string(depth) + "/" + std::to_string(WorldElement::MAX_TILES), mint);
+              "   Stack " + std::to_string(depth) + "/" + std::to_string(WorldElement::MAX_TILES), skin.mint);
     }
 }
 
@@ -265,8 +264,8 @@ void Editor::settings() {
     float w = ui::GetIO().DisplaySize.x, h = ui::GetIO().DisplaySize.y;
     float size = std::min(w - 64, 820.f), left = (w - size) / 2, y = std::max(28.f, (h - 550) / 2);
     auto& l = draft.levels[current];
-    label(left, y, "Levelset settings", gold);
-    box(left - 16, y + 42, size + 32, 396, panel);
+    label(left, y, "Levelset settings", skin.gold);
+    box(left - 16, y + 42, size + 32, 396, skin.panel);
     auto field = [](const char* title, std::string& value) {
         ui::TextUnformatted(title);
         ui::SetNextItemWidth(-1);
@@ -279,7 +278,7 @@ void Editor::settings() {
     field("Levelset name", draft.name);
     field("Author", draft.author);
     field("Set description", draft.description);
-    ui::TextColored(ImColor(mint), "Sokoban   /   Box goals");
+    ui::TextColored(ImColor(skin.mint), "Sokoban   /   Box goals");
     ui::Text("Level %zu of %zu", current + 1, boards.size());
     ui::TextWrapped("Use the start block for the player. Resizing keeps the top left.");
     if (boards.size() > 1 && ui::Button("Remove level", {col, 32}))
@@ -303,7 +302,7 @@ void Editor::settings() {
     ui::InputInt("##timeout", &timeout, 5, 60);
     ui::Checkbox("Enabled in New Game", &l.valid);
     ui::EndChild();
-    label(left, y + 449, status, gold);
+    label(left, y + 449, status, skin.gold);
     if (button("Cancel", left, y + 486, 120) || IsKeyPressed(KEY_ESCAPE)) {
         page = Page::Board;
         status.clear();
@@ -326,10 +325,10 @@ void Editor::settings() {
 void Editor::picker() {
     float w = ui::GetIO().DisplaySize.x, h = ui::GetIO().DisplaySize.y;
     float size = std::min(w - 64, 680.f), left = (w - size) / 2;
-    label(left, 34, "Open a levelset", gold);
+    label(left, 34, "Open a levelset", skin.gold);
     label(left, 68,
           dirty ? "Unsaved edits will be replaced. Save changes first." : "Imported sets open as copies.",
-          dirty ? gold : muted);
+          dirty ? skin.gold : skin.muted);
     ui::SetCursorScreenPos({left, 112});
     ui::BeginChild("open sets", {size, h - 245});
     for (auto& error : library.errors)
@@ -349,7 +348,7 @@ void Editor::picker() {
         ui::PopID();
     }
     ui::EndChild();
-    label(left, h - 118, status, gold);
+    label(left, h - 118, status, skin.gold);
     if (button("Cancel", left, h - 66, 120) || IsKeyPressed(KEY_ESCAPE)) {
         page = Page::Board;
         status.clear();
@@ -358,7 +357,7 @@ void Editor::picker() {
 
 Editor::Action Editor::draw() {
     float w = ui::GetIO().DisplaySize.x, h = ui::GetIO().DisplaySize.y;
-    box(0, 0, w, h, navy);
+    box(0, 0, w, h, skin.navy);
     if (page == Page::Settings) {
         settings();
         return Action::None;
@@ -369,8 +368,8 @@ Editor::Action Editor::draw() {
     }
     if (page == Page::Delete) {
         label(w / 2 - 205, h / 2 - 70, "Remove level " + std::to_string(current + 1) + " from this set?",
-              gold);
-        label(w / 2 - 205, h / 2 - 34, "Save to update the files on disk.", muted);
+              skin.gold);
+        label(w / 2 - 205, h / 2 - 34, "Save to update the files on disk.", skin.muted);
         if (button("Cancel", w / 2 - 205, h / 2 + 24, 130) || IsKeyPressed(KEY_ESCAPE))
             page = Page::Settings;
         if (button("Remove", w / 2 + 44, h / 2 + 24, 158, true))
@@ -378,8 +377,8 @@ Editor::Action Editor::draw() {
         return Action::None;
     }
     if (page == Page::Confirm) {
-        label(w / 2 - 205, h / 2 - 70, "Replace this workspace with a new set?", gold);
-        label(w / 2 - 205, h / 2 - 34, "Unsaved changes will be lost.", muted);
+        label(w / 2 - 205, h / 2 - 70, "Replace this workspace with a new set?", skin.gold);
+        label(w / 2 - 205, h / 2 - 34, "Unsaved changes will be lost.", skin.muted);
         if (button("Cancel", w / 2 - 205, h / 2 + 24, 130) || IsKeyPressed(KEY_ESCAPE))
             page = Page::Board;
         if (button("New set", w / 2 + 44, h / 2 + 24, 158, true))
@@ -387,7 +386,7 @@ Editor::Action Editor::draw() {
         return Action::None;
     }
     auto& io = ui::GetIO();
-    label(16, 21, "Level editor", gold);
+    label(16, 21, "Level editor", skin.gold);
     if (button("New set", w - 596, 13, 98)) {
         if (dirty)
             page = Page::Confirm;
@@ -465,17 +464,17 @@ Editor::Action Editor::draw() {
     if (ui::IsItemHovered())
         ui::SetTooltip("Add level to this set");
     preview();
-    label(12, h - 48, block_name(brush), gold);
+    label(12, h - 48, block_name(brush), skin.gold);
     auto& l = level();
     label(12, h - 24,
-          std::to_string(l.width) + " x " + std::to_string(l.height) + (dirty ? "  * Unsaved" : ""), muted);
+          std::to_string(l.width) + " x " + std::to_string(l.height) + (dirty ? "  * Unsaved" : ""), skin.muted);
     if (io.KeyShift)
-        label(side + 12, h - 48, "Shift + Left stack    Shift + Right unstack", gold);
+        label(side + 12, h - 48, "Shift + Left stack    Shift + Right unstack", skin.gold);
     else
-        label(side + 12, h - 48, "Left place  Right clear cell  Shift stack  Wheel zoom", muted);
+        label(side + 12, h - 48, "Left place  Right clear cell  Shift stack  Wheel zoom", skin.muted);
     std::string line =
         status.empty() ? (board().is_oob(l.x, l.y) ? "Place a player start." : set.name + "  /  " + l.name)
                        : status;
-    label(side + 12, h - 25, line, status.empty() ? mint : gold);
+    label(side + 12, h - 25, line, status.empty() ? skin.mint : skin.gold);
     return Action::None;
 }

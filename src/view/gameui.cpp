@@ -1,3 +1,4 @@
+#include "theme.hpp"
 #include "gameui.hpp"
 #include <imgui.h>
 #include <backends/imgui_impl_opengl3.h>
@@ -6,9 +7,7 @@
 
 namespace {
 namespace ui = ImGui;
-const ImU32 ink = IM_COL32(13, 17, 37, 255), panel = IM_COL32(33, 40, 73, 255);
-const ImU32 gold = IM_COL32(255, 201, 97, 255), cream = IM_COL32(255, 243, 210, 255);
-const ImU32 mint = IM_COL32(108, 235, 194, 255), muted = IM_COL32(174, 190, 224, 255);
+using theme::skin;
 float width() {
     return ui::GetIO().DisplaySize.x;
 }
@@ -40,23 +39,23 @@ bool button(const char* label, float x, float y, float w, float h, bool primary 
     if (ui::IsItemHovered())
         ui::SetMouseCursor(ImGuiMouseCursor_Hand);
     bool down = ui::IsItemActive();
-    rect(x - 3, y - 3, w + 6, h + 9, ink);
-    rect(x, y + 4, w, h, primary ? IM_COL32(178, 93, 55, 255) : IM_COL32(39, 53, 96, 255));
+    rect(x - 3, y - 3, w + 6, h + 9, skin.ink);
+    rect(x, y + 4, w, h, primary ? skin.primaryShadow : skin.shadow);
     if (down)
         y += 4;
     rect(x, y, w, h,
-         primary ? (hover ? cream : gold)
-                 : (hover ? IM_COL32(81, 104, 161, 255) : IM_COL32(55, 69, 117, 255)));
-    rect(x, y, w, 3, primary ? cream : (hover ? mint : IM_COL32(91, 109, 160, 255)));
+         primary ? (hover ? skin.cream : skin.gold)
+                 : (hover ? skin.hover : skin.button));
+    rect(x, y, w, 3, primary ? skin.cream : (hover ? skin.mint : skin.bevel));
     float font = h >= 50 ? 24 : 17;
-    centered(x + w / 2, y + (h - font) / 2, label, primary ? ink : cream, font);
+    centered(x + w / 2, y + (h - font) / 2, label, primary ? skin.ink : skin.cream, font);
     return pressed;
 }
 
 void backdrop() {
     auto* draw = ui::GetWindowDrawList();
-    const auto dusk = IM_COL32(44, 55, 97, 255);
-    draw->AddRectFilledMultiColor({0, 0}, {width(), height()}, ink, ink, dusk, dusk);
+    const auto dusk = skin.dusk;
+    draw->AddRectFilledMultiColor({0, 0}, {width(), height()}, skin.ink, skin.ink, dusk, dusk);
     // Jitter one star per region so window dimensions cannot introduce gaps.
     static const auto stars = [] {
         std::array<ImVec2, 88> points;
@@ -69,10 +68,10 @@ void backdrop() {
     for (usize i = 0; i < stars.size(); ++i) {
         float x = roundf(stars[i].x * width()), y = roundf(stars[i].y * height());
         if (i % 9 == 0) {
-            rect(x - 3, y, 9, 3, muted);
-            rect(x, y - 3, 3, 9, muted);
+            rect(x - 3, y, 9, 3, skin.muted);
+            rect(x, y - 3, 3, 9, skin.muted);
         } else
-            rect(x, y, 3, 3, IM_COL32(85, 104, 156, 255));
+            rect(x, y, 3, 3, skin.star);
     }
 }
 
@@ -92,14 +91,14 @@ void logo(float cx, float y, int scale) {
                     if (letters[i][r] & (16 >> c)) {
                         if (layer == 3) {
                             rect(x + (6 * i + c) * scale - border, y + r * scale - border,
-                                 scale + 2 * border, 2 * scale + 2 * border, ink);
+                                 scale + 2 * border, 2 * scale + 2 * border, skin.ink);
                             continue;
                         }
                         rect(x + (6 * i + c) * scale, y + r * scale + layer * scale / 2, scale, scale,
-                             layer == 2   ? ink
-                             : layer == 1 ? IM_COL32(185, 88, 49, 255)
-                             : r < 4      ? cream
-                                          : gold);
+                             layer == 2   ? skin.ink
+                             : layer == 1 ? skin.titleShadow
+                             : r < 4      ? skin.cream
+                                          : skin.gold);
                     }
 }
 
@@ -158,9 +157,7 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : scene(iso), editor(ed
     style.FontSizeBase = 18;
     style.WindowBorderSize = 0;
     style.WindowPadding = {0, 0};
-    style.Colors[ImGuiCol_Text] = ui::ColorConvertU32ToFloat4(cream);
-    style.Colors[ImGuiCol_Button] = ImColor(55, 69, 117);
-    style.Colors[ImGuiCol_ButtonHovered] = ImColor(81, 104, 161);
+    theme::apply(theme::defaultHue);
     if (!ImGui_ImplOpenGL3_Init("#version 330"))
         throw std::runtime_error("Cannot initialize ImGui renderer");
 }
@@ -189,20 +186,40 @@ Command GameUI::home() {
 
 Command GameUI::options() {
     float x = width() / 2, y = height() / 2;
-    centered(x, y - 192, "Options", gold, 32);
-    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 116, 320, 50))
+    centered(x, y - 227, "Options", skin.gold, 32);
+    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 155, 320, 50))
         follow = !follow;
-    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 48, 320, 50))
+    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 87, 320, 50))
         stats = !stats;
-    centered(x, y + 38, "WASD   Move     /     Shift   Run     /     R   Restart", cream);
-    centered(x, y + 68, "Drag   Pan     /     Wheel   Zoom     /     Right click   Center", muted);
-    return button("Back", x - 100, y + 140, 200, 44, true) ? Command::Home : Command::None;
+    int hue = skin.hue;
+    const float left = x - 160, track = y + 7;
+    rect(left - 3, track - 3, 216, 30, skin.ink);
+    for (int i = 0; i < 6; ++i) {
+        ImU32 a = ImColor::HSV(i / 6.f, 0.6f, 0.74f);
+        ImU32 b = ImColor::HSV((i + 1) / 6.f, 0.6f, 0.74f);
+        ui::GetWindowDrawList()->AddRectFilledMultiColor(
+            {left + i * 35, track}, {left + (i + 1) * 35, track + 24}, a, b, b, a);
+    }
+    ui::SetCursorScreenPos({left, track});
+    ui::SetNextItemWidth(210);
+    for (auto slot : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive})
+        ui::PushStyleColor(slot, IM_COL32_BLACK_TRANS);
+    ui::SliderInt("##hue", &hue, 0, 359, "", ImGuiSliderFlags_NoInput);
+    ui::PopStyleColor(3);
+    if (button("Reset", x + 70, y - 10, 90, 40))
+        hue = theme::defaultHue;
+    text(left, y - 19, "UI hue   " + std::to_string(hue) + "°", skin.cream);
+    if (hue != skin.hue)
+        theme::apply(hue);
+    centered(x, y + 65, "WASD   Move     /     Shift   Run     /     R   Restart", skin.cream);
+    centered(x, y + 95, "Drag   Pan     /     Wheel   Zoom     /     Right click   Center", skin.muted);
+    return button("Back", x - 100, y + 159, 200, 44, true) ? Command::Home : Command::None;
 }
 
 Command GameUI::levels(const LevelLibrary& library) {
     float cx = width() / 2, w = std::min(width() - 64, 680.f);
-    centered(cx, 40, "Choose a level", gold, 34);
-    rect(cx - w / 2 - 16, 86, w + 32, height() - 208, panel);
+    centered(cx, 40, "Choose a level", skin.gold, 34);
+    rect(cx - w / 2 - 16, 86, w + 32, height() - 208, skin.panel);
     ui::SetCursorScreenPos({cx - w / 2, 102});
     Command result = Command::None;
     ui::BeginChild("library", {w, height() - 240});
@@ -211,7 +228,7 @@ Command GameUI::levels(const LevelLibrary& library) {
     for (usize i = 0; i < library.sets.size(); ++i) {
         const auto& set = library.sets[i];
         ui::PushID(int(i));
-        ui::TextColored(ImColor(mint), "%s    /    %s", set.name.c_str(), set.author.c_str());
+        ui::TextColored(ImColor(skin.mint), "%s    /    %s", set.name.c_str(), set.author.c_str());
         ui::TextWrapped("%s", set.description.c_str());
         ui::Dummy({0, 8});
         for (const auto& level : set.levels) {
@@ -237,7 +254,7 @@ Command GameUI::levels(const LevelLibrary& library) {
     ui::EndChild();
     ui::SetCursorScreenPos({cx - w / 2, height() - 126});
     ui::PushTextWrapPos(cx + w / 2);
-    ui::TextColored(ImColor(gold), "%s", error.c_str());
+    ui::TextColored(ImColor(skin.gold), "%s", error.c_str());
     ui::PopTextWrapPos();
     if (button("Back", cx - 90, height() - 72, 180, 40))
         result = Command::Home;
@@ -246,27 +263,29 @@ Command GameUI::levels(const LevelLibrary& library) {
 
 Command GameUI::hud(const Puzzle& p) {
     float w = width(), h = height();
-    rect(0, 0, w, 64, panel);
-    rect(0, 62, w, 3, ink);
-    rect(0, h - 67, w, 67, panel);
-    rect(0, h - 67, w, 3, ink);
+    rect(0, 0, w, 64, skin.panel);
+    rect(0, 62, w, 3, skin.ink);
+    rect(0, h - 67, w, 67, skin.panel);
+    rect(0, h - 67, w, 3, skin.ink);
     auto* draw = ui::GetWindowDrawList();
     draw->PushClipRect({0, 0}, {w - 516, 60}, true);
-    text(18, 20, p.info.name, gold, 22);
+    text(18, 20, p.info.name, skin.gold, 22);
     draw->PopClipRect();
     char clock[64];
     int seconds = p.info.timeout ? int(ceil(p.info.timeout - p.elapsed)) : int(p.elapsed);
     snprintf(clock, sizeof(clock), "%s %02d:%02d", p.info.timeout ? "Left" : "Time", seconds / 60,
              seconds % 60);
-    text(w - 505, 22, "Moves " + std::to_string(p.moves), cream);
-    text(w - 382, 22, clock, p.info.timeout && seconds < 15 ? gold : cream);
+    text(w - 505, 22, "Moves " + std::to_string(p.moves), skin.cream);
+    text(w - 382, 22, clock, p.info.timeout && seconds < 15 ? skin.gold : skin.cream);
     if (button("Restart", w - 230, 12, 104, 36) || IsKeyPressed(KEY_R))
         return Command::Restart;
     if (button(testing ? "Editor" : "Menu", w - 110, 12, 92, 36))
         return testing ? Command::Edit : Command::Home;
-    text(18, h - 43, "Targets " + std::to_string(p.matched) + "/" + std::to_string(p.targets()), cream);
+    text(18, h - 43, "Targets " + std::to_string(p.matched) + "/" + std::to_string(p.targets()), skin.cream);
     const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
-    const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), mint, IM_COL32(100, 202, 255, 255), gold, cream};
+    const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), IM_COL32(108, 235, 194, 255),
+                            IM_COL32(100, 202, 255, 255), IM_COL32(255, 201, 97, 255),
+                            IM_COL32(255, 243, 210, 255)};
     int count = 0;
     for (auto& c : p.colors)
         if (c.targets || c.gates)
@@ -284,13 +303,13 @@ Command GameUI::hud(const Puzzle& p) {
              : c.gates == c.open ? "Gate open"
              : c.open            ? "Partial"
                                  : "Closed",
-             muted, 15);
+             skin.muted, 15);
         x += std::min(138.f, (w - 266) / count);
     }
     if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36) || IsKeyPressed(KEY_H))
         hint = !hint;
     if (hint) {
-        rect(0, h - 136, w, 69, ink);
+        rect(0, h - 136, w, 69, skin.ink);
         ui::SetCursorScreenPos({20, h - 124});
         ui::PushTextWrapPos(w - 20);
         ui::TextWrapped("%s", p.info.hint.empty() ? p.info.description.c_str() : p.info.hint.c_str());
@@ -299,14 +318,14 @@ Command GameUI::hud(const Puzzle& p) {
     if (stats)
         text(16, 78,
              std::to_string(GetFPS()) + " FPS" + (p.world.batch_statics_debug() ? "  F9 reference" : ""),
-             cream);
+             skin.cream);
     if (p.solved || p.expired) {
-        rect(0, 65, w, h - 132, IM_COL32(12, 16, 36, 165));
+        rect(0, 65, w, h - 132, skin.overlay);
         float cx = w / 2, cy = h / 2;
-        rect(cx - 212, cy - 108, 424, 218, ink);
-        rect(cx - 208, cy - 104, 416, 208, panel);
-        centered(cx, cy - 73, p.solved ? "Level clear!" : "Time's up", gold, 32);
-        centered(cx, cy - 22, std::to_string(p.moves) + " moves", cream);
+        rect(cx - 212, cy - 108, 424, 218, skin.ink);
+        rect(cx - 208, cy - 104, 416, 208, skin.panel);
+        centered(cx, cy - 73, p.solved ? "Level clear!" : "Time's up", skin.gold, 32);
+        centered(cx, cy - 22, std::to_string(p.moves) + " moves", skin.cream);
         ui::PushID("level-result");
         const bool primary = button(p.solved && !testing ? "Continue" : "Retry", cx - 170, cy + 30, 160, 44, true);
         const bool leave = button(testing ? "Editor" : "Levels", cx + 10, cy + 30, 160, 44);

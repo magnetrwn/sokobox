@@ -7,10 +7,10 @@
 // across the projected board, independent of the static sprite cache.
 class CheckerFloor {
     Texture2D texture;
+    Color dark, light;
 
 public:
-    CheckerFloor() {
-        const Color dark = {55, 65, 99, 255}, light = {62, 72, 107, 255};
+    CheckerFloor(Color dark, Color light) : dark(dark), light(light) {
         Color pixels[] = {dark, light, light, dark};
         texture = LoadTextureFromImage({pixels, 2, 2, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8});
         SetTextureWrap(texture, TEXTURE_WRAP_REPEAT);
@@ -20,6 +20,15 @@ public:
     CheckerFloor(const CheckerFloor&) = delete;
     CheckerFloor& operator=(const CheckerFloor&) = delete;
     ~CheckerFloor() { UnloadTexture(texture); }
+
+    void set_colors(Color nextDark, Color nextLight) {
+        if (ColorToInt(dark) == ColorToInt(nextDark) && ColorToInt(light) == ColorToInt(nextLight))
+            return;
+        dark = nextDark;
+        light = nextLight;
+        Color pixels[] = {dark, light, light, dark};
+        UpdateTexture(texture, pixels);
+    }
 
     void draw(const IsometricView& view, usize width, usize height) const {
         const auto size = view.scaled_tile_size(0);
