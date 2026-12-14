@@ -10,9 +10,18 @@
 
 Extract the ZIP for your platform into a writable folder and run `sokobox` or `sokobox.exe`. Keep `sokobox.ini`, `res/` and `levels/` beside the executable. Back up your edited levelsets and settings before replacing an installation.
 
+## Playing on the web
+
+Use a browser with WebGL 2 and a keyboard and mouse. The web build runs entirely in the browser. **Save** writes a levelset to IndexedDB on this device. Wait for the footer to say **Saved in this browser** before leaving. Theme changes persist there too. Private browsing, clearing site data or switching browsers can remove or hide your saves. If the footer warns that storage is temporary, export your work before closing the tab.
+
+The web main menu replaces Exit with **Levelsets**. This opens a local ZIP transfer panel.
+
+- **Desktop to web** — ZIP one levelset folder containing `levelset.ini` and the referenced `.bin` files. Choose **Import ZIP**. A new copy appears in **Level Editor → Open** and enabled puzzles appear under **New Game**. The importer accepts a single folder or loose files at the ZIP root. It limits imports to 16 MiB compressed, 32 MiB unpacked and 1,048,576 board cells per set.
+- **Web to desktop** — Save in the editor, return to **Levelsets** and choose **Export ZIP**. Extract into a new subdirectory such as `levels/my_set/` beside the desktop executable. The ZIP contains the descriptor and active boards. No account or file upload is involved.
+
 ## Building on Linux amd64
 
-Use CMake 3.22 or newer and a C++17 compiler. The following Ubuntu packages supply the build tools. The bundled Windows Raylib archive requires a MinGW-w64 runtime that provides `stat64i32`. Local Windows packages were built with MinGW-w64 GCC 16.2 on Arch Linux.
+Use CMake 3.22 or newer and a C++17 compiler. The following Ubuntu packages supply the desktop build tools. The bundled Windows Raylib archive requires a MinGW-w64 runtime that provides `stat64i32`. Local Windows packages were built with MinGW-w64 GCC 16.2 on Arch Linux.
 
 ```sh
 sudo apt-get install build-essential cmake ninja-build rsync zip unzip libx11-dev g++-mingw-w64-x86-64
@@ -23,15 +32,31 @@ sudo apt-get install build-essential cmake ninja-build rsync zip unzip libx11-de
 | `./build.sh` | Build and launch locally with settings and saves in `build/` |
 | `./build.sh linux` | Create `dist/sokobox-amd64-linux.zip` |
 | `./build.sh windows` | Cross-compile with MinGW-w64 and create `dist/sokobox-amd64-windows.zip` |
-| `./build.sh all` | Create both archives |
+| `./build.sh web` | Compile WebAssembly and create `dist/sokobox-web.zip` |
+| `./build.sh all` | Create all three archives |
 
 Each target uses its own build directory. Packaging copies the defaults from `static/`, so local saves in `build/` stay private. Linux binaries depend on the build host's glibc and C++ runtime versions. Build on the oldest distribution you intend to support.
 
-Run `./tests/check_dist.sh` after building both archives. Run `./tests/run_push_test.sh` with a display, or use `xvfb-run -a ./tests/run_push_test.sh` with Xvfb, xauth and Mesa installed.
+Run `./tests/check_dist.sh` after building all three archives. Run `./tests/run_push_test.sh` with a display, or use `xvfb-run -a ./tests/run_push_test.sh` with Xvfb, xauth and Mesa installed.
+
+### Web build and GitHub Pages
+
+For `web` and `all`, activate [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) before building. The checked-in wasm32 libraries were built with SDK 4.0.15. To preview locally, serve the extracted ZIP over HTTP.
+
+```sh
+source /path/to/emsdk/emsdk_env.sh
+./build.sh web
+unzip -oq dist/sokobox-web.zip -d build/site
+python3 -m http.server 8000 --bind 127.0.0.1 --directory build/site
+```
+
+Open [localhost:8000](http://127.0.0.1:8000/). The web build uses relative URLs so it also works under a repository subpath. To rebuild the pinned WebGL 2 Raylib and Zstandard libraries, run `./extern/build-web-libs.sh` with the SDK active. Browser ZIP transfers use the vendored MIT-licensed fflate 0.8.2.
+
+In **Settings → Pages → Build and deployment**, select **GitHub Actions** as the source. Push the updated `dist/sokobox-web.zip` to `main`, or run **Actions → Deploy Sokobox to Pages** manually. The workflow publishes only the extracted web archive. User saves stay in each browser.
 
 ## Releases
 
-Release ZIPs are tracked in `dist/`. Before tagging, run these commands on a Linux amd64 host with a compatible MinGW-w64 toolchain.
+Release ZIPs are tracked in `dist/`. Before tagging, run these commands on a Linux amd64 host with a compatible MinGW-w64 toolchain and the Emscripten SDK active.
 
 ```sh
 ./build.sh all
@@ -40,9 +65,9 @@ Release ZIPs are tracked in `dist/`. Before tagging, run these commands on a Lin
 git add dist/
 ```
 
-Commit both ZIPs with the source they were built from, then push the commit and a new tag such as `v0.1.2`. For a manual release, open **Actions → Release Sokobox → Run workflow** and enter an existing tag that contains both ZIPs.
+Commit all three ZIPs with the source they were built from, then push the commit and a new tag such as `v0.1.2`. For a manual release, open **Actions → Release Sokobox → Run workflow** and enter an existing tag that contains the release ZIPs.
 
-The workflow checks out the selected tag and publishes its two ZIPs directly. It fails on missing or corrupt archives and warns if the build input fingerprint in a ZIP comment differs from the tagged files. A rerun replaces the matching assets on an existing release and keeps its notes. No compiler is needed on the runner.
+The workflow checks out the selected tag and publishes its ZIPs directly. It fails on missing or corrupt archives and warns if the build input fingerprint in a ZIP comment differs from the tagged files. A rerun replaces the matching assets on an existing release and keeps its notes. No compiler is needed on the runner.
 
 ## Game Rules
 
@@ -58,7 +83,7 @@ The game is made using Raylib, which is bundled as a static library with its hea
 
 This simple engine allows up to 7 stacked tiles per tile area including animations, but not allowing walkable transparent tile stacking. The only playable height level is the lowest one at this time.
 
-Raylib and Zstandard are linked from `extern/lib/linux/` or `extern/lib/windows/` using shared headers in `extern/lib/include/`. Normal builds are offline. Maintainers can regenerate both Zstandard archives with `./extern/build-zstd.sh`, which downloads and verifies the pinned upstream source using curl and sha256sum.
+Raylib and Zstandard are linked from `extern/lib/linux/`, `extern/lib/windows/` or `extern/lib/web/` using shared headers in `extern/lib/include/`. Normal builds are offline. Maintainers can regenerate the desktop Zstandard archives with `./extern/build-zstd.sh`, which downloads and verifies the pinned upstream source using curl and sha256sum.
 
 ## Levelsets and Level Handling
 

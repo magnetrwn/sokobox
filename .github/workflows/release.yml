@@ -37,9 +37,13 @@ jobs:
 
       - name: Check tagged archives
         run: |
-          inputs=$(find CMakeLists.txt build.sh src extern static -type f -print0 |
+          sources=(CMakeLists.txt build.sh src extern static)
+          if [[ -d web ]]; then sources+=(web); fi
+          inputs=$(find "${sources[@]}" -type f -print0 |
             LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
-          for archive in dist/sokobox-amd64-{linux,windows}.zip; do
+          assets=(dist/sokobox-amd64-{linux,windows}.zip)
+          if [[ -d web ]]; then assets+=(dist/sokobox-web.zip); fi
+          for archive in "${assets[@]}"; do
             if [[ ! -f "$archive" || -L "$archive" ]]; then
               echo "::error::Missing $archive in this tag. Run ./build.sh all and commit dist/ before tagging."
               exit 1
@@ -56,6 +60,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           assets=(dist/sokobox-amd64-{linux,windows}.zip)
+          if [[ -d web ]]; then assets+=(dist/sokobox-web.zip); fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --clobber
           else
