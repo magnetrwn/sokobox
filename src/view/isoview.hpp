@@ -41,7 +41,13 @@ public:
           camera(position) {
         // Slide the artwork behind its own stationary silhouette. The lower
         // edge follows the original pixel steps on both sides of the diamond.
-        gate_shader = LoadShaderFromMemory(nullptr, R"glsl(#version 330
+        gate_shader = LoadShaderFromMemory(nullptr,
+#ifdef __EMSCRIPTEN__
+            "#version 300 es\nprecision highp float;\n"
+#else
+            "#version 330\n"
+#endif
+            R"glsl(
             in vec2 fragTexCoord;
             uniform sampler2D texture0;
             uniform vec2 slide; // top of the atlas cell, vertical displacement

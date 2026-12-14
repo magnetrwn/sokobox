@@ -290,6 +290,7 @@ public:
     void resize(usize w, usize h) { world.resize(w * h); }
 
     void draw() const; 
+    void validate_sprites() const;
     void step_animations();
     void step_transitions();
 

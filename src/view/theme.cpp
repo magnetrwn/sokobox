@@ -1,6 +1,9 @@
 #include "theme.hpp"
 #include <algorithm>
 #include <cmath>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace theme {
 Tint::Tint(HSV target, HSV reference)
@@ -35,6 +38,10 @@ const Palette& skin = active;
 
 void apply(const Settings& settings) {
     active = Palette(settings);
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ Module.palette($0, $1, $2, $3, $4); },
+           skin.ink, skin.panel, skin.button, skin.gold, skin.cream);
+#endif
     auto& style = ImGui::GetStyle();
     ImGui::StyleColorsDark(&style);
     for (auto& color : style.Colors)

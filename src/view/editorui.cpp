@@ -340,7 +340,7 @@ void Editor::picker() {
     for (usize i = 0; i < library.sets.size(); ++i) {
         const auto& source = library.sets[i];
         ui::PushID(int(i));
-        std::string name = source.name + "    /    " + std::to_string(source.levels.size()) +
+        std::string name = source.display_name() + "    /    " + std::to_string(source.levels.size()) +
                            (source.levels.size() == 1 ? " level" : " levels");
         if (ui::Button(name.c_str(), {-1, 46})) {
             try {

@@ -3,21 +3,27 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 usage() {
-    echo "Usage: $0 [linux|windows|all]" >&2
+    echo "Usage: $0 [linux|windows|web|all]" >&2
     exit 2
 }
 (( $# <= 1 )) || usage
 
 build() {
     local target=$1 dir=$2
-    local flags=()
+    local flags=() configure=(cmake)
     if [[ $target == windows ]]; then
         flags+=("-DCMAKE_TOOLCHAIN_FILE=$PWD/extern/mingw-w64.cmake")
+    elif [[ $target == web ]]; then
+        if ! command -v emcmake >/dev/null; then
+            echo "Activate the Emscripten SDK before building for web (see README.md)." >&2
+            exit 1
+        fi
+        configure=(emcmake cmake)
     fi
     if [[ ! -e $dir/CMakeCache.txt ]] && command -v ninja >/dev/null 2>&1; then
         flags+=(-G Ninja)
     fi
-    cmake -S . -B "$dir" -DTARGET_PLATFORM="$target" -DCMAKE_BUILD_TYPE=Release "${flags[@]}"
+    "${configure[@]}" -S . -B "$dir" -DTARGET_PLATFORM="$target" -DCMAKE_BUILD_TYPE=Release "${flags[@]}"
     cmake --build "$dir" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
     if [[ $target == linux || ! -e compile_commands.json ]]; then
         cp "$dir/compile_commands.json" .
@@ -26,6 +32,9 @@ build() {
 
 package() (
     local target=$1 dir=build/$1 archive=sokobox-amd64-$1.zip
+    if [[ $target == web ]]; then
+        archive=sokobox-web.zip
+    fi
     # Fix the PE timestamp written by MinGW when linking and stripping.
     export SOURCE_DATE_EPOCH=946684800
     build "$target" "$dir"
@@ -36,7 +45,7 @@ package() (
     cmake --install "$dir" --prefix "$PWD/$stage/game" --strip --config Release
     # Store a fingerprint of build inputs as the ZIP comment for release checks.
     local inputs
-    inputs=$(find CMakeLists.txt build.sh src extern static -type f -print0 |
+    inputs=$(find CMakeLists.txt build.sh src extern static web -type f -print0 |
         LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
     (
         cd "$stage/game"
@@ -60,7 +69,7 @@ case ${1-run} in
         fi
         exec ./build/sokobox
         ;;
-    linux|windows) package "$1" ;;
-    all) package linux; package windows ;;
+    linux|windows|web) package "$1" ;;
+    all) package linux; package windows; package web ;;
     *) usage ;;
 esac

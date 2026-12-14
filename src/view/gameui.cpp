@@ -4,6 +4,9 @@
 #include <backends/imgui_impl_opengl3.h>
 #include <cstdio>
 #include <random>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace {
 namespace ui = ImGui;
@@ -179,7 +182,12 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : scene(iso), editor(ed
     style.WindowBorderSize = 0;
     style.WindowPadding = {0, 0};
     theme::apply(theme::load());
-    if (!ImGui_ImplOpenGL3_Init("#version 330"))
+#ifdef __EMSCRIPTEN__
+    const char* glsl = "#version 300 es";
+#else
+    const char* glsl = "#version 330";
+#endif
+    if (!ImGui_ImplOpenGL3_Init(glsl))
         throw std::runtime_error("Cannot initialize ImGui renderer");
 }
 
@@ -200,8 +208,13 @@ Command GameUI::home() {
         return Command::Edit;
     if (button("Options", cx - 228, y + 72, 218, 54))
         return Command::Options;
+#ifdef __EMSCRIPTEN__
+    if (button("Levelsets", cx + 10, y + 72, 218, 54))
+        EM_ASM({ Module.openLevelsets(); });
+#else
     if (button("Exit", cx + 10, y + 72, 218, 54))
         return Command::Exit;
+#endif
     return Command::None;
 }
 
@@ -243,7 +256,7 @@ Command GameUI::levels(const LevelLibrary& library) {
     for (usize i = 0; i < library.sets.size(); ++i) {
         const auto& set = library.sets[i];
         ui::PushID(int(i));
-        ui::TextColored(ImColor(skin.mint), "%s    /    %s", set.name.c_str(), set.author.c_str());
+        ui::TextColored(ImColor(skin.mint), "%s    /    %s", set.display_name().c_str(), set.author.c_str());
         ui::TextWrapped("%s", set.description.c_str());
         ui::Dummy({0, 8});
         for (const auto& level : set.levels) {

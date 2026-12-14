@@ -1,0 +1,164 @@
+'use strict';
+
+const byId = id => document.getElementById(id);
+const canvas = byId('canvas');
+const dialog = byId('sets');
+const storage = byId('storage');
+const notice = byId('notice');
+const userRoot = '/sokobox';
+let persistent = false;
+let syncing = false;
+let pending = false;
+
+// Keep the game's GLFW keyboard listeners out of the native ZIP dialog.
+for (const type of ['keydown', 'keypress', 'keyup']) {
+    window.addEventListener(type, event => {
+        if (dialog.open) event.stopImmediatePropagation();
+        else if (event.ctrlKey && event.code === 'KeyS') event.preventDefault();
+    }, true);
+}
+canvas.oncontextmenu = event => event.preventDefault();
+canvas.addEventListener('wheel', event => event.preventDefault(), { passive: false });
+byId('fullscreen').onclick = () => document.documentElement.requestFullscreen();
+byId('back').onclick = () => dialog.close();
+dialog.onclose = () => canvas.focus();
+byId('import').onclick = () => byId('file').click();
+
+// Keep packaged /levels separate from the user's IndexedDB mount. Block main
+// until the initial read completes, so startup never overwrites existing saves.
+function restore() {
+    const fs = Module.FS;
+    fs.mkdir(userRoot);
+    fs.mkdir('/import');
+    Module.addRunDependency('load-saves');
+    function restored(error) {
+        persistent = !error;
+        if (error) {
+            console.warn('Sokobox storage unavailable', error);
+            if (fs.isMountpoint(fs.lookupPath(userRoot, {follow_mount: false}).node))
+                fs.unmount(userRoot);
+        }
+        fs.mkdirTree(userRoot + '/levels');
+        storage.textContent = persistent ? 'Saves are stored in this browser' :
+            'Temporary session • Download your levels before closing';
+        Module.removeRunDependency('load-saves');
+    }
+    try {
+        fs.mount(Module.IDBFS, {}, userRoot);
+        fs.syncfs(true, restored);
+    } catch (error) {
+        restored(error);
+    }
+}
+
+// Multiple saves can overlap the asynchronous IndexedDB transaction.
+function persist() {
+    if (!persistent) return;
+    if (syncing) { pending = true; return; }
+    syncing = true;
+    storage.textContent = 'Saving…';
+    Module.FS.syncfs(false, error => {
+        syncing = false;
+        storage.textContent = error ? 'Save failed • Download a backup before closing' : 'Saved in this browser';
+        if (pending) { pending = false; persist(); }
+    });
+}
+
+function downloadSet(dir, name, ini) {
+    const files = {'levelset.ini': Module.FS.readFile(dir + '/levelset.ini')};
+    for (const match of ini.matchAll(/^LEVEL_DATA[ \t]*=[ \t]*(.+)$/gm)) {
+        const board = match[1].trim();
+        files[board] = Module.FS.readFile(dir + '/' + board);
+    }
+    const zip = fflate.zipSync(files, {level: 0}); // Board files already use Zstandard.
+    const link = document.createElement('a');
+    link.download = (name.replace(/[^\w-]+/g, '-') || 'levelset') + '.zip';
+    link.href = URL.createObjectURL(new Blob([zip], {type: 'application/zip'}));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
+function listSets() {
+    const list = byId('library');
+    list.replaceChildren();
+    for (const root of [userRoot + '/levels', '/levels']) {
+        for (const folder of Module.FS.readdir(root).sort()) {
+            if (folder.startsWith('.')) continue;
+            const dir = root + '/' + folder;
+            if (!Module.FS.analyzePath(dir + '/levelset.ini').exists) continue;
+            const ini = Module.FS.readFile(dir + '/levelset.ini', {encoding: 'utf8'});
+            const name = ini.match(/^LEVELSET_NAME[ \t]*=(.+)$/m)?.[1].trim() || folder;
+            const row = document.createElement('li');
+            const title = document.createElement('span');
+            title.textContent = name;
+            const source = document.createElement('small');
+            source.textContent = root === '/levels' ? 'Included' : 'Browser • ' + folder;
+            title.append(source);
+            const download = document.createElement('button');
+            download.textContent = 'Export ZIP';
+            download.onclick = () => downloadSet(dir, name, ini);
+            row.append(title, download);
+            list.append(row);
+        }
+    }
+}
+
+byId('file').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = '';
+    const fs = Module.FS;
+    byId('import').disabled = true;
+    try {
+        if (file.size > 16 * 1024 * 1024) throw Error('ZIP exceeds 16 MiB.');
+        let bytes = 0, count = 0;
+        const entries = fflate.unzipSync(new Uint8Array(await file.arrayBuffer()), {
+            filter(entry) {
+                if (!/(^|\/)(levelset\.ini|[^/]+\.bin)$/.test(entry.name)) return false;
+                if (entry.name.endsWith('levelset.ini') && entry.originalSize > 1024 * 1024)
+                    throw Error('Levelset descriptor exceeds 1 MiB.');
+                bytes += entry.originalSize;
+                if (++count > 2049 || bytes > 32 * 1024 * 1024)
+                    throw Error('Too many files or too much data.');
+                return true;
+            }
+        });
+        const descriptors = Object.keys(entries).filter(path => /(^|\/)levelset\.ini$/.test(path));
+        if (descriptors.length !== 1) throw Error('Choose a ZIP containing exactly one levelset.ini.');
+        const prefix = descriptors[0].slice(0, -'levelset.ini'.length);
+        for (const [path, data] of Object.entries(entries)) {
+            if (!path.startsWith(prefix)) continue;
+            const name = path.slice(prefix.length);
+            // Never use an archive path as a destination. Ignore editor markers.
+            if (!/^(levelset\.ini|[^/\\\0]+\.bin)$/.test(name)) continue;
+            fs.writeFile('/import/' + name, data);
+        }
+        const error = Module._import_levelset();
+        if (error) throw Error(Module.UTF8ToString(error));
+        listSets();
+        notice.textContent = 'Imported a new copy. Open it in Level Editor or choose New Game.';
+    } catch (error) {
+        notice.textContent = 'Import failed. ' + error.message;
+    } finally {
+        byId('import').disabled = false;
+        for (const name of fs.readdir('/import'))
+            if (name !== '.' && name !== '..') fs.unlink('/import/' + name);
+    }
+};
+
+var Module = {
+    canvas, preRun: [restore], persist,
+    palette(ink, panel, button, accent, text) {
+        for (const [name, color] of Object.entries({ink, panel, button, accent, text})) {
+            const rgb = [color & 255, (color >>> 8) & 255, (color >>> 16) & 255];
+            document.documentElement.style.setProperty('--' + name, 'rgb(' + rgb.join(',') + ')');
+        }
+    },
+    ready() { byId('loading').hidden = true; canvas.focus(); },
+    openLevelsets() {
+        if (dialog.open) return;
+        listSets();
+        dialog.showModal();
+    },
+    onAbort() { byId('loading').hidden = false; byId('loading').textContent = 'Unable to start Sokobox. Check WebGL 2 support and reload.'; }
+};

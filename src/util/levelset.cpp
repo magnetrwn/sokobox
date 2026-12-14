@@ -19,6 +19,18 @@ usize number(const Section& fields, const std::string& key) {
 }
 } // namespace
 
+std::string LevelSet::display_name() const {
+#ifdef __EMSCRIPTEN__
+    // Distinguish an imported copy from the bundled set without renaming it on disk.
+    if (!levels.empty()) {
+        const std::string folder = GetDirectoryPath(levels.front().path.c_str());
+        if (folder.find(LevelLibrary::root()) == 0)
+            return name + "  [" + GetFileName(folder.c_str()) + "]";
+    }
+#endif
+    return name;
+}
+
 LevelSet LevelSet::read(const std::string& directory) {
     std::ifstream file(directory + "/levelset.ini");
     if (!file)
@@ -68,13 +80,20 @@ void LevelLibrary::scan(const std::string& root) {
     sets.clear();
     errors.clear();
     std::vector<std::string> dirs;
-    auto files = LoadDirectoryFiles(root.c_str());
-    for (unsigned i = 0; i < files.count; ++i) {
-        std::string dir = files.paths[i];
-        if (FileExists((dir + "/levelset.ini").c_str()))
-            dirs.push_back(dir);
-    }
-    UnloadDirectoryFiles(files);
+    auto collect = [&](const char* path) {
+        auto files = LoadDirectoryFiles(path);
+        for (unsigned i = 0; i < files.count; ++i) {
+            std::string dir = files.paths[i];
+            if (FileExists((dir + "/levelset.ini").c_str()))
+                dirs.push_back(dir);
+        }
+        UnloadDirectoryFiles(files);
+    };
+#ifdef __EMSCRIPTEN__
+    // Bundled sets are refreshed with the site. Only user sets live in IDBFS.
+    collect("/levels");
+#endif
+    collect(root.c_str());
     std::sort(dirs.begin(), dirs.end());
     for (const auto& dir : dirs) {
         try {

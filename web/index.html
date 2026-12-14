@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sokobox</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <div id="screen">
+      <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Sokobox game"></canvas>
+      <p id="loading" role="status">Loading Sokobox…</p>
+    </div>
+    <footer>
+      <span id="storage" role="status">Opening local saves…</span>
+      <button id="fullscreen" type="button">Full screen</button>
+    </footer>
+  </main>
+
+  <dialog id="sets" aria-labelledby="title">
+    <h1 id="title">Levelsets</h1>
+    <p>Save in the editor first. Download a ZIP to back up your work or move it to another device.</p>
+    <ul id="library"></ul>
+    <p id="notice" role="status">Import a ZIP containing one levelset.ini and its .bin files.</p>
+    <div class="actions">
+      <input type="file" id="file" accept=".zip,application/zip" hidden>
+      <button id="import" type="button">Import ZIP</button>
+      <button id="back" type="button">Back</button>
+    </div>
+  </dialog>
+  <script src="vendor/fflate-0.8.2.js"></script>
+  <script src="browser.js"></script>
+  <script src="sokobox.js"></script>
+</body>
+</html>

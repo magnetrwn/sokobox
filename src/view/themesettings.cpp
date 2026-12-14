@@ -1,4 +1,5 @@
 #include "theme.hpp"
+#include "browser.hpp"
 #include <inipp/inipp.h>
 #include <cstdio>
 #include <fstream>
@@ -84,8 +85,10 @@ bool save_hues(const Settings& settings) {
     std::error_code error;
     if (out)
         std::filesystem::rename(temp, SETTINGS_FILE, error);
-    if (out && !error)
+    if (out && !error) {
+        persist_browser_files();
         return true;
+    }
     std::remove(temp);
     return false;
 }

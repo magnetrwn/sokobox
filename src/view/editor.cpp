@@ -1,5 +1,6 @@
 #include "editor.hpp"
 #include "serializer.hpp"
+#include "browser.hpp"
 #include <filesystem>
 #include <cstdio>
 
@@ -209,12 +210,17 @@ void Editor::open(const LevelSet& source) {
         WorldSerializer::load(l.path, *world);
         if (world->width() != l.width || world->height() != l.height)
             throw std::runtime_error("Board dimensions disagree with levelset.ini");
+        world->validate_sprites();
         loaded.push_back(std::move(world));
     }
     if (loaded.empty())
         throw std::runtime_error("Empty levelset");
     std::string folder = GetDirectoryPath(source.levels.front().path.c_str());
     directory = FileExists((folder + "/.sokobox-editor").c_str()) ? folder : "";
+#ifdef __EMSCRIPTEN__
+    if (folder.find(LevelLibrary::root()) != 0)
+        directory.clear(); // Editing a bundled levelset always creates a personal copy.
+#endif
     writeB =
         !directory.empty() && std::string(GetFileName(source.levels.front().path.c_str())) == "board_0_a.bin";
     boards.swap(loaded);
@@ -316,6 +322,7 @@ void Editor::save(const std::string& root) {
         throw std::runtime_error("Cannot write levelset.ini");
     for (usize i = 0; i < boards.size(); ++i)
         set.levels[i].path = directory + "/" + files[i];
+    persist_browser_files();
     writeB = !writeB;
     dirty = false;
     status = "Saved " + directory + (drafts ? " (includes disabled levels)" : "");

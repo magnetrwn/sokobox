@@ -220,3 +220,21 @@ void World::step_transitions() {
             player_transition.clear();
     }
 }
+
+void World::validate_sprites() const {
+    for (const auto& cell : world) {
+        for (usize j = 0; j < cell.stacked_tiles.size(); ++j) {
+            const auto tile = cell.stacked_tiles[j];
+            if (tile == WorldElement::END)
+                break;
+            if (j == cell.stacked_tiles.size() - 1)
+                throw std::runtime_error("Unterminated tile stack");
+            if (tile == WorldElement::SKIP)
+                continue;
+            const auto atlas = cell.tileset[j];
+            if (atlas >= iso.atlas_count() || cell.is_player(j) ||
+                tile + std::max<int>(1, cell.animation_steps[j]) > iso.atlas_ref(atlas).count())
+                throw std::runtime_error("Invalid level sprite or embedded player");
+        }
+    }
+}

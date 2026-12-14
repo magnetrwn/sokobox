@@ -21,3 +21,9 @@ if grep -Ei 'DLL Name: (lib|zstd|raylib)' <<<"$imports"; then
     echo "Unexpected Windows runtime dependency" >&2
     exit 1
 fi
+
+unzip -q dist/sokobox-web.zip -d "$work/web"
+for file in index.html style.css browser.js vendor/fflate-0.8.2.js sokobox.js sokobox.data sokobox.wasm; do
+    test -s "$work/web/$file"
+done
+printf '\0asm\1\0\0\0' | cmp -n 8 - "$work/web/sokobox.wasm"

@@ -13,21 +13,9 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
     if (world.width() != info.width || world.height() != info.height ||
         world.size() != info.width * info.height || world.is_oob(info.x, info.y))
         throw std::runtime_error("Board dimensions disagree with levelset.ini");
+    world.validate_sprites();
     for (usize i = 0; i < world.size(); ++i) {
         const auto& cell = world.data()[i];
-        for (usize j = 0; j < cell.stacked_tiles.size(); ++j) {
-            const auto tile = cell.stacked_tiles[j];
-            if (tile == WorldElement::END)
-                break;
-            if (j == cell.stacked_tiles.size() - 1)
-                throw std::runtime_error("Unterminated tile stack");
-            if (tile == WorldElement::SKIP)
-                continue;
-            const auto atlas = cell.tileset[j];
-            if (atlas >= iso.atlas_count() || cell.is_player(j) ||
-                tile + std::max<int>(1, cell.animation_steps[j]) > iso.atlas_ref(atlas).count())
-                throw std::runtime_error("Invalid level sprite or embedded player");
-        }
         if (cell.tileset[0] != 0)
             continue;
         int tile = cell.stacked_tiles[0];

@@ -13,11 +13,18 @@ struct LevelInfo {
 struct LevelSet {
     std::string name, author, description;
     std::vector<LevelInfo> levels;
+    std::string display_name() const;
     static LevelSet read(const std::string& directory);
 };
 
 struct LevelLibrary {
-    static const char* root() { return DirectoryExists("levels") ? "levels" : "static/levels"; }
+    static const char* root() {
+#ifdef __EMSCRIPTEN__
+        return "/sokobox/levels";
+#else
+        return DirectoryExists("levels") ? "levels" : "static/levels";
+#endif
+    }
     std::vector<LevelSet> sets;
     std::vector<std::string> errors;
     void scan(const std::string& root);
