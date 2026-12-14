@@ -2,9 +2,9 @@
 
 **A puzzle game where you push boxes to reach objects or unlock doors, to eventually complete a level.**
 
-<img src="20260628_sample.png"/>
-
-**NOTE:** Also check `20260628_sample.mp4` for a brief demo clip.
+<img src="20261214_menu.png"/>
+<img src="20261214_game.png"/>
+<img src="20261214_editor.png"/>
 
 ## Quick Start
 
@@ -35,11 +35,3 @@ The levelset descriptor is handled using the INI parser and generator library `i
 Serialization is handled via the `cereal` and `bxzstr` libraries, for serializing the main world data structures and compress its stream using Zstandard respectively. A checksum is also added to the level data to avoid possible corruption before compression, if necessary.
 
 **NOTE:** Make sure to install `libzstd-dev` or your distro's `zstd` provider to build from source.
-
-## Ongoing Work
-
-+ Move rendered game into texture surface to add `rlImgui` GUI elements around main game
-+ Add level editor
-+ Add main levelset (porting standard microban levels and xye microban levels)
-+ Isometric view rotation
-+ Sound effects and BGM
