@@ -9,7 +9,7 @@ constexpr static KeyboardKey DIR_KEYS[4] = {
     KEY_W, KEY_D, KEY_A, KEY_S
 };
 
-void ActionManager::step() {
+void ActionManager::step(bool running) {
     if (world.is_player_moving())
         return;
 
@@ -50,8 +50,7 @@ void ActionManager::step() {
         origin.pop_end();
         world.set(pl_x, pl_y, origin);
         floor.push_end(El::PLAYER_IDLE());
-        const auto sprite = IsKeyDown(KEY_LEFT_SHIFT) ? El::PLAYER_MOVE_FAST()
-            : (i < 2 ? El::PLAYER_MOVE_UP_RIGHT() : El::PLAYER_MOVE_DOWN_LEFT());
+        const auto sprite = El::PLAYER_MOVING(increment, running);
         world.move_player(WorldTransition(
             {static_cast<f32>(pl_x), static_cast<f32>(pl_y)}, x, y,
             increment, sprite, floor, STEPS));

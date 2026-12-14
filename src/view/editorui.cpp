@@ -39,6 +39,8 @@ void sprite(const Atlas& atlas, int id, float x, float y, float size, ImU32 tint
                                       {(src.x + src.width) / w, (src.y + src.height) / h}, tint);
 }
 std::string block_name(int tile) {
+    if (tile == WorldElement::SKIP)
+        return "Spacer";
     if (tile == 55)
         return "Player start";
     if (tile < 35)
@@ -97,14 +99,19 @@ void Editor::palette() {
         bool hover = ui::IsItemHovered();
         if (hover) {
             ui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            ui::SetTooltip("%s", block_name(id).c_str());
+            ui::SetTooltip("%s", id == WorldElement::SKIP ? "Shift + left click to leave one tier empty"
+                                                         : block_name(id).c_str());
         }
         box(pos.x, pos.y, w, 38, brush == id ? gold : hover ? muted : IM_COL32(60, 73, 114, 255));
         if (brush == id)
             box(pos.x + 2, pos.y + 2, w - 4, 34, navy);
-        draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
-        sprite(iso.atlas_ref(id == 55 ? 3 : 0), id == 55 ? 0 : id, pos.x + 19, pos.y + 19, 36);
-        draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
+        if (id == WorldElement::SKIP) {
+            label(pos.x + 4, pos.y + 10, "Gap", mint);
+        } else {
+            draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
+            sprite(iso.atlas_ref(id == 55 ? 3 : 0), id == 55 ? 0 : id, pos.x + 19, pos.y + 19, 36);
+            draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
+        }
         if (id == 55)
             label(pos.x + 48, pos.y + 10, "Player start", hover && brush != id ? navy : IM_COL32_WHITE);
         ui::PopID();
@@ -121,6 +128,8 @@ void Editor::palette() {
             item(group == 4 ? i : 35 + group * 5 + i);
         }
     }
+    ui::SameLine(0, 4);
+    item(WorldElement::SKIP);
     ui::EndChild();
 }
 
@@ -138,7 +147,9 @@ void Editor::preview() {
     auto& io = ui::GetIO();
     if (hover && io.MouseWheel) {
         float old = zoom;
-        zoom = std::max(1.f, std::min(32.f, zoom * powf(1.18f, io.MouseWheel)));
+        // Leave room above the rear diamond for a full seven-tier stack.
+        const float minZoom = diamond ? 0.4f : 1.f;
+        zoom = std::max(minZoom, std::min(32.f, zoom * powf(1.18f, io.MouseWheel)));
         float factor = zoom / old;
         pan.x = pan.x * factor + (io.MousePos.x - (left + right) / 2) * (1 - factor);
         pan.y = pan.y * factor + (io.MousePos.y - (upper + lower) / 2) * (1 - factor);
@@ -165,6 +176,8 @@ void Editor::preview() {
     bool valid = hover && !board().is_oob(mx, my);
     if (hover && (ui::IsMouseClicked(0) || ui::IsMouseClicked(1))) {
         stroke = ui::IsMouseClicked(1) ? 1 : 0;
+        stackStroke = io.KeyShift;
+        strokeChanged = false;
         lastCell = -1;
     }
     if (stroke != -1 && !ui::IsMouseDown(stroke))
@@ -174,8 +187,19 @@ void Editor::preview() {
     if (valid && stroke != -1) {
         int width = int(l.width), cell = my * width + mx;
         int tile = stroke ? -1 : brush;
+        auto apply = [&](int x, int y) {
+            if (stackStroke) {
+                if (stack(x, y, tile, !strokeChanged))
+                    strokeChanged = true;
+            } else if (tile == WorldElement::SKIP) {
+                status = "Shift + left click to add a spacer.";
+            } else {
+                paint(x, y, tile, !strokeChanged);
+                strokeChanged = true;
+            }
+        };
         if (lastCell == -1)
-            paint(mx, my, tile);
+            apply(mx, my);
         else if (lastCell != cell) {
             // Fill gaps between mouse samples without erasing a second tier
             // just because the pointer stayed in the same cell.
@@ -183,7 +207,7 @@ void Editor::preview() {
             int steps = tile == 55 ? 1 : std::max(abs(mx - x0), abs(my - y0));
             for (int i = 1; i <= steps; ++i) {
                 double t = double(i) / steps;
-                paint(std::lround(x0 + (mx - x0) * t), std::lround(y0 + (my - y0) * t), tile, false);
+                apply(std::lround(x0 + (mx - x0) * t), std::lround(y0 + (my - y0) * t));
             }
         }
         lastCell = cell;
@@ -221,6 +245,11 @@ void Editor::preview() {
                     if (diamond && !cell.is_walkable_movable_stack())
                         rise += size * 0.5f;
                 }
+                if (!diamond && size >= 32 && cell.stack_size() > 1) {
+                    const float bx = p.x + size / 2 - 19, by = p.y - size / 2 + 2;
+                    box(bx, by, 17, 18, navy);
+                    label(bx + 3, by, std::to_string(cell.stack_size()), gold);
+                }
                 if (x == int(l.x) && y == int(l.y))
                     sprite(iso.atlas_ref(IsometricView::PLAYER_ATLAS), 0, p.x,
                            p.y - (diamond ? IsometricView::player_lift(size) : 0.f),
@@ -231,8 +260,13 @@ void Editor::preview() {
     if (valid)
         grid.cell(grid.project(mx, my), IM_COL32(255, 220, 150, 46), gold, 3);
     draw->PopClipRect();
-    if (valid)
-        label(left + 14, lower - 28, std::to_string(mx) + ", " + std::to_string(my), mint);
+    if (valid) {
+        const auto depth = board().get_ref(mx, my).stack_size();
+        const float y = io.MousePos.y > lower - 40 ? upper + 5 : lower - 33;
+        box(left + 6, y, 210, 28, navy);
+        label(left + 14, y + 5, std::to_string(mx) + ", " + std::to_string(my) +
+              "   Stack " + std::to_string(depth) + "/" + std::to_string(WorldElement::MAX_TILES), mint);
+    }
 }
 
 void Editor::settings() {
@@ -443,7 +477,10 @@ Editor::Action Editor::draw() {
     auto& l = level();
     label(12, h - 24,
           std::to_string(l.width) + " x " + std::to_string(l.height) + (dirty ? "  * Unsaved" : ""), muted);
-    label(side + 12, h - 48, "Left place   Right erase   Middle pan   Wheel zoom", muted);
+    if (io.KeyShift)
+        label(side + 12, h - 48, "Shift + Left stack    Shift + Right unstack", gold);
+    else
+        label(side + 12, h - 48, "Left place  Right clear cell  Shift stack  Wheel zoom", muted);
     std::string line =
         status.empty() ? (board().is_oob(l.x, l.y) ? "Place a player start." : set.name + "  /  " + l.name)
                        : status;

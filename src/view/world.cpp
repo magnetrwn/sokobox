@@ -174,29 +174,52 @@ void World::step_animations() {
         cache_.note_anim_step();
 }
 
+void World::update_player_frame() {
+    auto& sprite = player_transition.elem;
+    const unsigned frames = sprite.animation_steps[0];
+    const unsigned ticks_per_pose = sprite.stacked_tiles[0] == El::PLAYER_MOVE_FAST().stacked_tiles[0] ? 1 : 2;
+    if (frames)
+        sprite.anim_step[0] = (player_ticks / ticks_per_pose) % frames;
+}
+
+void World::set_player_running(bool running) {
+    if (!is_player_moving()) {
+        player_ticks = 0;
+        return;
+    }
+    const auto sprite = El::PLAYER_MOVING(player_transition.increment, running);
+    if (player_transition.elem.stacked_tiles[0] != sprite.stacked_tiles[0]) {
+        player_transition.elem = sprite;
+        update_player_frame();
+    }
+}
+
 void World::step_transitions() {
     auto advance = [this](WorldTransition& tran) {
         // Position and duration belong to the whole stack, not individual tiers.
         tran.position.x += tran.increment.x;
         tran.position.y += tran.increment.y;
-        for (usize i = 0; i < tran.elem.stacked_tiles.size() && tran.elem.stacked_tiles[i] != END; ++i) {
-            const u8 frames = tran.elem.animation_steps[i];
-            if (tran.elem.stacked_tiles[i] != SKIP && frames)
-                tran.elem.anim_step[i] = (tran.elem.anim_step[i] + 1) % frames;
-        }
         if (tran.anim_steps_left > 0)
             --tran.anim_steps_left;
         if (tran.anim_steps_left == 0 && !tran.on_end.empty())
             set(tran.end_x, tran.end_y, tran.on_end);
     };
 
-    for (WorldTransition& tran : tile_transitions)
+    for (WorldTransition& tran : tile_transitions) {
+        for (usize i = 0; i < tran.elem.stacked_tiles.size() && tran.elem.stacked_tiles[i] != END; ++i) {
+            const u8 frames = tran.elem.animation_steps[i];
+            if (tran.elem.stacked_tiles[i] != SKIP && frames)
+                tran.elem.anim_step[i] = (tran.elem.anim_step[i] + 1) % frames;
+        }
         advance(tran);
+    }
     tile_transitions.erase(std::remove_if(tile_transitions.begin(), tile_transitions.end(), [](const WorldTransition& tran) {
         return tran.anim_steps_left == 0;
     }), tile_transitions.end());
 
     if (!player_transition.empty()) {
+        ++player_ticks;
+        update_player_frame();
         advance(player_transition);
         if (player_transition.anim_steps_left == 0)
             player_transition.clear();

@@ -30,7 +30,7 @@ public:
     usize get_x() const { return pl_x; }
     usize get_y() const { return pl_y; }
 
-    void step();
+    void step(bool running = false);
 };
 
 #endif

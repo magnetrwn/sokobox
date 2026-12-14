@@ -25,6 +25,7 @@ class Editor {
     float zoom = 1;
     f32_2 pan = {};
     bool diamond = true, dirty = false;
+    bool stackStroke = false, strokeChanged = false;
     std::string status;
     LevelSet draft;
     int newWidth = 0, newHeight = 0, timeout = 0;
@@ -45,6 +46,7 @@ class Editor {
     void resize(usize width, usize height);
     void remove_level();
     void paint(usize x, usize y, int tile, bool startStroke = true);
+    bool stack(usize x, usize y, int tile, bool startStroke = true);
     void undo(bool redo = false);
     void open(const LevelSet& source);
     void save(const std::string& root);

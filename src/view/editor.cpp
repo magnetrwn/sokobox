@@ -138,8 +138,7 @@ void Editor::paint(usize x, usize y, int tile, bool startStroke) {
     if (tile == -1) {
         if (spawn)
             info.x = info.y = USIZEMAX;
-        else if (!cell.empty())
-            cell.pop_end();
+        cell = WorldElement();
     } else if (tile == 55) {
         info.x = x;
         info.y = y;
@@ -156,6 +155,50 @@ void Editor::paint(usize x, usize y, int tile, bool startStroke) {
             info.x = info.y = USIZEMAX;
     }
     board().set(x, y, cell);
+}
+
+// Shift edits never replace the base, the spawn, or an existing crate.
+bool Editor::stack(usize x, usize y, int tile, bool startStroke) {
+    if (board().is_oob(x, y))
+        return false;
+    auto cell = board().get(x, y);
+    const usize depth = cell.stack_size();
+    if (tile == -1) {
+        if (depth <= 1)
+            return false;
+        cell.pop_end();
+    } else {
+        if (depth >= WorldElement::MAX_TILES) {
+            status = "Stack full (7 tiles).";
+            return false;
+        }
+        if (tile == 55 || (level().x == x && level().y == y)) {
+            status = "Player starts cannot be stacked.";
+            return false;
+        }
+        if (tile == WorldElement::SKIP && cell.empty()) {
+            status = "Place a base before adding a spacer.";
+            return false;
+        }
+        WorldElement next = El(0, tile);
+        if (!cell.empty()) {
+            const int base = cell.stacked_tiles[0];
+            const bool special = cell.tileset[0] == 0 && base >= 40 && base < 55;
+            if (special && !(cell.is_walkable() && next.is_movable())) {
+                status = "Only one crate fits on a shadow or open gate.";
+                return false;
+            }
+            if (next.is_walkable()) {
+                status = "Shadows and open gates belong on the floor.";
+                return false;
+            }
+        }
+        cell.push_end(next);
+    }
+    if (startStroke)
+        checkpoint();
+    board().set(x, y, cell);
+    return true;
 }
 
 void Editor::open(const LevelSet& source) {

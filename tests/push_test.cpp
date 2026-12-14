@@ -90,12 +90,44 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     editor.set.author = "Player";
     editor.level().hint = "Move east.";
     editor.level().timeout = 75;
+    check(!editor.stack(0, 0, -1), "Shift erase changed empty floor");
+    check(!editor.stack(4, 3, 15), "Stack covered the player start");
+    editor.paint(1, 2, 15);
+    check(!editor.stack(1, 2, -1), "Shift erase removed the base");
+    check(editor.stack(1, 2, 19), "Could not add a wall layer");
+    editor.undo();
+    check(editor.board().get(1, 2).stack_size() == 1, "Stack undo lost the base");
+    editor.undo(true);
+    check(editor.stack(1, 2, WorldElement::SKIP) && editor.stack(1, 2, 14), "Multipart stack failed");
+    const auto tower = editor.board().get(1, 2);
+    check(tower.stacked_tiles == u8_8{15, 19, WorldElement::SKIP, 14, WorldElement::END},
+          "Wrong multipart stack order");
+    for (int i = 0; i < 3; ++i)
+        check(editor.stack(1, 2, i), "Stack rejected a valid layer");
+    const auto full = editor.board().get(1, 2);
+    check(full.stack_size() == 7 && full.stacked_tiles[7] == WorldElement::END &&
+              !editor.stack(1, 2, 1) && editor.board().get(1, 2) == full, "Stack overflow");
+    editor.undo();
+    check(editor.board().get(1, 2).stack_size() == 6, "Rejected edit consumed undo");
+    editor.undo(true);
+    for (int i = 0; i < 3; ++i)
+        check(editor.stack(1, 2, -1), "Could not unstack one layer");
+    check(editor.board().get(1, 2) == tower, "Unstack damaged lower layers");
     editor.paint(5, 3, 35);
     editor.paint(6, 3, 40);
+    check(editor.stack(6, 3, 35) && !editor.stack(6, 3, 15), "Invalid target stack");
+    check(editor.stack(6, 3, -1) && !editor.stack(6, 3, -1), "Shift erase removed a shadow");
     editor.paint(6, 3, 35);
     check(editor.board().get(6, 3).is_walkable_movable_stack(), "Could not stack a crate on a target");
     editor.paint(6, 3, -1);
-    check(editor.board().get(6, 3).is_walkable(), "Erasing a crate destroyed its target");
+    editor.paint(1, 2, -1, false);
+    check(editor.board().get(6, 3).empty() && editor.board().get(1, 2).empty(),
+          "Right-drag left part of a stack or its base");
+    editor.undo();
+    check(editor.board().get(6, 3).is_walkable_movable_stack() && editor.board().get(1, 2) == tower,
+          "Undo did not restore the full stacks");
+    check(editor.stack(6, 3, -1) && editor.board().get(6, 3).is_walkable(),
+          "Shift erase should leave the target");
     editor.resize(6, 5);
     editor.undo();
     check(editor.board().width() == 9 && editor.board().get(6, 3).is_walkable(), "Resize undo lost a target");
@@ -126,6 +158,7 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     }
     Editor loaded(iso, merged);
     loaded.open(set);
+    check(loaded.board().get(1, 2) == tower, "Save lost multipart layers");
     loaded.paint(0, 0, 22);
     loaded.save(root);
     library.scan(root);
@@ -154,6 +187,67 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     direction = KEY_S;
 }
 
+// Compare each rendered pose with its atlas frame, including the exact
+// tick on which a held move crosses into the next tile.
+static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture2D target) {
+    Editor editor(iso, merged);
+    editor.paint(1, 2, 55);
+    editor.paint(0, 6, 40); // Off-screen target keeps the puzzle active.
+    Puzzle game(editor.level(), iso, merged, &editor.board());
+    auto pose = [&](float x, int frame) {
+        Image actual = render(game.world, target);
+        BeginTextureMode(target);
+        ClearBackground(BLACK);
+        iso.draw_tile(3, frame, {x, 2});
+        EndTextureMode();
+        Image expected = LoadImageFromTexture(target.texture);
+        check(std::memcmp(actual.data, expected.data, actual.width * actual.height * 4) == 0,
+              "Wrong walking or rolling frame");
+        UnloadImage(expected);
+        UnloadImage(actual);
+    };
+    const double tick = 1.0 / 32;
+    const int steps = util::cfg_usize("Settings.Timing", "ACTION_STEPS");
+    direction = KEY_D;
+    for (int i = 0; i <= 2 * steps; ++i) {
+        game.advance(i ? tick : 0, tick, false);
+        pose(1 + float(i) / steps, 4 + (i / 2) % 4);
+    }
+    for (int i = 0; i <= steps; ++i) {
+        game.advance(i ? tick / 2 : 0, tick, true);
+        pose(3 + float(i) / steps, 12 + (2 * steps + i) % 4);
+    }
+    check(game.moves == 4, "Held movement did not chain");
+    direction = 0;
+    game.advance(steps * tick / 2, tick, true);
+    check(!game.world.is_player_moving() && game.moves == 4, "Release queued an extra move");
+    pose(5, 0);
+    direction = KEY_A;
+    game.advance(0, tick, false);
+    pose(5, 8);
+    game.advance(tick, tick, false);
+    game.advance(0, tick, true);
+    pose(5 - 1.f / steps, 13);
+    game.advance((4 * steps - 1) * tick / 2, tick, true);
+    pose(1, 12);
+    game.advance(steps * tick / 2, tick, true);
+    check(!game.world.is_player_moving() && game.player.get_x() == 0,
+          "Held movement continued through the board edge");
+    pose(0, 0);
+
+    // A held push must wait for the gate animation before starting another move.
+    Puzzle gate(LevelSet::read("levels/first_steps").levels[0], iso, merged);
+    direction = KEY_S;
+    gate.advance(steps * tick / 2, tick, true);
+    check(gate.moves == 1 && gate.world.is_tile_moving() && !gate.world.is_player_moving(),
+          "Continuous movement skipped the gate animation");
+    direction = KEY_W;
+    gate.advance(WorldTransition::GATE_STEPS * tick / 2, tick, true);
+    check(gate.moves == 2 && gate.world.is_player_moving() && gate.world.get(4,3).is_walkable(),
+          "Held movement failed to resume after a gate lowered");
+    direction = KEY_S;
+}
+
 static void test_pushes(float size, const char* root) {
     Atlas graphics("res/graphics.rgba8.dds", 18);
     Atlas animated("res/a_items.rgb5a1.dds", 32);
@@ -177,6 +271,8 @@ static void test_pushes(float size, const char* root) {
     world.set(2, 3, El::MOVABLE_CRATE_SHADOW_BLANK());
     world.set(2, 4, El::MOVABLE_CRATE_SHADOW_RED());
     auto target = LoadRenderTexture(512, 512);
+    if (size == 128)
+        test_motion(iso, merged, target);
     // At (1,1) the unadjusted sprite starts a quarter tile below the camera
     // origin. The player should start exactly at it in both draw paths.
     if (size == 128) {

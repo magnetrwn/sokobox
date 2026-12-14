@@ -88,12 +88,30 @@ void Puzzle::update_gates(bool animate) {
     solved = matched == targets() && !world.is_tile_moving();
 }
 
-void Puzzle::input() {
-    if (world.is_tile_moving() || world.is_player_moving() || solved || expired)
+void Puzzle::advance(double dt, double tick_duration, bool running) {
+    if (solved || expired)
         return;
-    player.step();
-    if (world.is_player_moving())
-        ++moves;
+
+    input(running);
+    transition_time += dt * (running ? 2 : 1);
+    while (transition_time >= tick_duration && (world.is_player_moving() || world.is_tile_moving())) {
+        transition_time -= tick_duration;
+        tick();
+        // Resolve gates and completion before starting the next held move.
+        // Never render the temporary idle tile between consecutive moves.
+        input(running);
+    }
+    if (!world.is_player_moving() && !world.is_tile_moving())
+        transition_time = 0;
+}
+
+void Puzzle::input(bool running) {
+    if (!world.is_tile_moving() && !world.is_player_moving() && !solved && !expired) {
+        player.step(running);
+        if (world.is_player_moving())
+            ++moves;
+    }
+    world.set_player_running(running);
 }
 
 void Puzzle::tick() {

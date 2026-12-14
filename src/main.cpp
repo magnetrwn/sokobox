@@ -94,7 +94,7 @@ int main() {
         GameUI ui(atlas_graphics, editor);
         LevelLibrary library;
         std::unique_ptr<Puzzle> puzzle;
-        double animation = 0, transition = 0, pan = 0;
+        double animation = 0, pan = 0;
         float zoom = 1;
         bool quit = false, dragging = false;
         while (!quit && !WindowShouldClose()) {
@@ -109,21 +109,13 @@ int main() {
                         game.elapsed = game.info.timeout;
                         game.expired = true;
                     }
-                    game.input();
-                    const float speed = IsKeyDown(KEY_LEFT_SHIFT) ? 2 : 1;
-                    animation += dt * speed;
+                    const bool running = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+                    animation += dt * (running ? 2 : 1);
                     if (animation >= LOOP_ANIMATION_STEP_TRIG) {
                         game.world.step_animations();
                         animation = 0;
                     }
-                    if (game.world.is_player_moving() || game.world.is_tile_moving()) {
-                        transition += dt * speed;
-                        while (!game.expired && transition >= LOOP_TRANSITION_STEP_TRIG) {
-                            game.tick();
-                            transition -= LOOP_TRANSITION_STEP_TRIG;
-                        }
-                    } else
-                        transition = 0;
+                    game.advance(dt, LOOP_TRANSITION_STEP_TRIG, running);
                 }
 
                 const f32_2 center = focus(game, zoom, TILES_SCALE);
@@ -202,7 +194,7 @@ int main() {
                     isometric.set_camera(focus(*puzzle, next, TILES_SCALE));
                     isometric.update_scale(next / zoom, 0);
                     zoom = next;
-                    animation = transition = pan = 0;
+                    animation = pan = 0;
                     dragging = ui.hint = false;
                     ui.screen = Screen::Play;
                 } catch (const std::exception& e) {

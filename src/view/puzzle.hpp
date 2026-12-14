@@ -9,6 +9,7 @@ struct Circuit {
 
 class Puzzle {
     std::vector<usize> shadows, gates;
+    double transition_time = 0;
     void update_gates(bool animate);
 
   public:
@@ -21,6 +22,7 @@ class Puzzle {
     bool solved = false, expired = false;
     Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged, const World* preview = nullptr);
     usize targets() const { return shadows.size(); }
-    void input();
+    void advance(double dt, double tick_duration, bool running);
+    void input(bool running = false);
     void tick();
 };

@@ -27,14 +27,18 @@ Choose **Level Editor** from the main menu. The two previews share the same boar
 | Control | Action |
 | --- | --- |
 | Left click or drag | Paint the selected block |
-| Right click or drag | Remove the top block or player |
+| Right click or drag | Clear the whole cell, including the base and any player start |
+| Shift + left click or drag | Add the selected tile on top, up to seven layers including the base |
+| Shift + right click or drag | Remove the top layer and keep the base |
 | Mouse wheel / middle drag | Zoom at the pointer / pan |
 | Fit | Reset the preview |
 | Ctrl+Z / Ctrl+Y | Undo / redo a stroke or resize on the current board |
 | Ctrl+S | Save the whole set |
 | Test / Escape | Play a copy of the current level / return to editing |
 
-The player starts in the center. Select **Player start** and click to move it. Paint a crate on a shadow to start with the crate in place. Erasing that crate reveals the shadow. Scroll the block palette for more walls.
+The player starts in the center. Select **Player start** and click to move it. Paint a crate on a shadow to start with the crate in place. Shift-right-click the crate to reveal the shadow. Scroll the block palette for more walls.
+
+In either view, point at the base cell to edit a stack. The counter shows its depth. In **2D**, a number marks cells with multiple layers. For multipart sprites, select **Gap** at the bottom of the palette and Shift-click to reserve one empty tier between pieces. Gaps count toward the seven-layer limit. Player starts stay separate. Shadows and open gates accept a single crate at floor level.
 
 Use **+** beside the level selector to add a board. **Settings** edits the set name, author, descriptions, level name, hint, board dimensions, time limit and availability. Apply changes before saving. Shrinking a board crops the right and bottom edges. Undo history resets when changing levels.
 

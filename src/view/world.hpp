@@ -64,6 +64,11 @@ struct WorldElement {
         static WorldElementInit PLAYER_MOVE_UP_RIGHT()  { return WorldElementInit(3, 4, 4); }
         static WorldElementInit PLAYER_MOVE_DOWN_LEFT() { return WorldElementInit(3, 8, 4); }
         static WorldElementInit PLAYER_MOVE_FAST()      { return WorldElementInit(3, 12, 4); }
+
+        static WorldElementInit PLAYER_MOVING(f32_2 delta, bool running) {
+            if (running) return PLAYER_MOVE_FAST();
+            return delta.x > 0 || delta.y < 0 ? PLAYER_MOVE_UP_RIGHT() : PLAYER_MOVE_DOWN_LEFT();
+        }
     };
 
     u8_8 stacked_tiles; // NOTE: only use stacked_tiles with SKIP and END for tile stack control, the other arrays depend on this one
@@ -141,17 +146,23 @@ struct WorldElement {
             stacked_tiles[0] = END;
     }
 
+    static constexpr usize MAX_TILES = std::tuple_size<u8_8>::value - 1; // Reserve END.
+
+    usize stack_size() const {
+        usize count = 0;
+        while (count < stacked_tiles.size() && stacked_tiles[count] != END)
+            ++count;
+        return count;
+    }
+
     void push_end(const WorldElement& other) {
-        for (i64 i = 0; i < stacked_tiles.size() - 1; ++i)
+        for (usize i = 0; i < MAX_TILES; ++i)
             if (stacked_tiles[i] == END) {
                 stacked_tiles[i] = other.stacked_tiles[0];
                 tileset[i] = other.tileset[0];
                 animation_steps[i] = other.animation_steps[0];
                 anim_step[i] = 0;
-                if (i <= stacked_tiles.size() - 2)
-                    stacked_tiles[i+1] = END;
-                else
-                    stacked_tiles[i] = END;
+                stacked_tiles[i+1] = END;
                 return;
             }
     }
@@ -219,6 +230,9 @@ private:
     std::vector<WorldElement> world;
     std::vector<WorldTransition> tile_transitions;
     WorldTransition player_transition;
+    // The animation spans tile boundaries. Only a stop resets its phase.
+    unsigned player_ticks = 0;
+    void update_player_frame();
     usize w, h;
     IsometricView& iso;
     mutable StaticTileCache cache_;
@@ -253,7 +267,11 @@ public:
     void toggle_batch_statics() { batch_statics_debug_ = !batch_statics_debug_; }
     bool batch_statics_debug() const { return batch_statics_debug_; }
 
-    void move_player(WorldTransition tran) { player_transition = tran; }
+    void move_player(WorldTransition tran) {
+        player_transition = tran;
+        update_player_frame();
+    }
+    void set_player_running(bool running);
     bool is_player_moving() const { return !player_transition.empty(); }
     
     void move_tile(WorldTransition tran) { tile_transitions.push_back(tran); }
