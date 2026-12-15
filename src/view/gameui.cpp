@@ -35,17 +35,14 @@ void centered(float x, float y, const std::string& value, ImU32 color, float siz
     ui::PopFont();
 }
 
-void target_badge(float x, float y, const Puzzle& puzzle) {
-    const auto matched = std::to_string(puzzle.matched);
-    const auto total = std::to_string(puzzle.targets());
-    const float size = std::min(21.f, 48.f / total.size());
-    rect(x, y, 60, 60, skin.ink);
-    rect(x + 2, y + 2, 56, 56, skin.navy);
-    centered(x + 30, y + 5, "Targets", skin.cream, 13);
-    rect(x + 30, y + 25, 26, 29, skin.gold);
-    const float numberY = y + 39 - size / 2;
-    centered(x + 16, numberY, matched, skin.cream, size);
-    centered(x + 43, numberY, total, skin.navy, size);
+constexpr float countSide = 26;
+
+// x is the boundary between the matched count and the highlighted total.
+void draw_count(float x, float centerY, usize matched, usize total, ImU32 label, ImU32 accent, float size) {
+    const float top = centerY - size / 2;
+    centered(x - countSide / 2, top, std::to_string(matched), label, size);
+    rect(x, centerY - countSide / 2, countSide, countSide, accent);
+    centered(x + countSide / 2, top, std::to_string(total), skin.panel, size);
 }
 
 bool button(const char* label, float x, float y, float w, float h, bool primary = false) {
@@ -327,7 +324,10 @@ Command GameUI::hud(const Puzzle& p) {
         return Command::Restart;
     if (button(testing ? "Editor" : "Menu", w - 110, 12, 92, 36))
         return testing ? Command::Edit : Command::Home;
-    target_badge(18, h - 62, p);
+    // Size every count from the widest total so all digits stay consistent.
+    const float countSize = std::min(18.f, 44.f / std::to_string(p.targets()).size());
+    centered(50, h - 57, "Targets", skin.cream, 17);
+    draw_count(50, h - 21, p.matched, p.targets(), skin.cream, skin.gold, countSize);
     const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
     const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), IM_COL32(108, 235, 194, 255),
                             IM_COL32(100, 202, 255, 255), IM_COL32(255, 201, 97, 255),
@@ -341,10 +341,12 @@ Command GameUI::hud(const Puzzle& p) {
         auto& c = p.colors[i];
         if (!c.targets && !c.gates)
             continue;
-        text(x, h - 55,
-             std::string(names[i]) + " " + std::to_string(c.matched) + "/" + std::to_string(c.targets),
-             colors[i], 16);
-        text(x, h - 32,
+        ui::PushFont(nullptr, 18);
+        draw->AddText({roundf(x), h - 54}, colors[i], names[i]);
+        const float countX = roundf(x + ui::CalcTextSize(names[i]).x) + 6 + countSide;
+        ui::PopFont();
+        draw_count(countX, h - 45, c.matched, c.targets, colors[i], colors[i], countSize);
+        text(x, h - 28,
              !c.gates            ? "No gate"
              : c.gates == c.open ? "Gate open"
              : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
