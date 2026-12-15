@@ -11,6 +11,7 @@
 #include <memory>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <imgui.h>
 #include <filesystem>
 #endif
 
@@ -84,6 +85,13 @@ struct Game {
     }
 
     void frame() {
+#ifdef __EMSCRIPTEN__
+        // Keep the board and input in logical coordinates while rendering at display density.
+        const int pixels = EM_ASM_INT({ return Module.fitCanvas($0, $1); }, int(WINDOW_W), int(WINDOW_H));
+        const float scale = pixels / WINDOW_W;
+        rlViewport(0, 0, pixels, int(roundf(WINDOW_H * scale)));
+        ImGui::GetIO().DisplayFramebufferScale = {scale, scale};
+#endif
         BeginDrawing();
         ClearBackground(theme::skin.background);
         if (ui.screen == Screen::Play) {

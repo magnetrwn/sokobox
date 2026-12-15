@@ -35,6 +35,19 @@ void centered(float x, float y, const std::string& value, ImU32 color, float siz
     ui::PopFont();
 }
 
+void target_badge(float x, float y, const Puzzle& puzzle) {
+    const auto matched = std::to_string(puzzle.matched);
+    const auto total = std::to_string(puzzle.targets());
+    const float size = std::min(21.f, 48.f / total.size());
+    rect(x, y, 60, 60, skin.ink);
+    rect(x + 2, y + 2, 56, 56, skin.navy);
+    centered(x + 30, y + 5, "Targets", skin.cream, 13);
+    rect(x + 30, y + 25, 26, 29, skin.gold);
+    const float numberY = y + 39 - size / 2;
+    centered(x + 16, numberY, matched, skin.cream, size);
+    centered(x + 43, numberY, total, skin.navy, size);
+}
+
 bool button(const char* label, float x, float y, float w, float h, bool primary = false) {
     ui::SetCursorScreenPos({x, y});
     bool pressed = ui::InvisibleButton(label, {w, h}, ImGuiButtonFlags_EnableNav);
@@ -183,6 +196,11 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : scene(iso), editor(ed
     style.WindowPadding = {0, 0};
     theme::apply(theme::load());
 #ifdef __EMSCRIPTEN__
+    // Give small strokes extra coverage when the canvas fits a narrow viewport.
+    ImFontConfig font;
+    font.PixelSnapH = true;
+    font.RasterizerMultiply = 1.25f;
+    io.Fonts->AddFontDefaultVector(&font);
     const char* glsl = "#version 300 es";
 #else
     const char* glsl = "#version 330";
@@ -309,7 +327,7 @@ Command GameUI::hud(const Puzzle& p) {
         return Command::Restart;
     if (button(testing ? "Editor" : "Menu", w - 110, 12, 92, 36))
         return testing ? Command::Edit : Command::Home;
-    text(18, h - 43, "Targets " + std::to_string(p.matched) + "/" + std::to_string(p.targets()), skin.cream);
+    target_badge(18, h - 62, p);
     const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
     const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), IM_COL32(108, 235, 194, 255),
                             IM_COL32(100, 202, 255, 255), IM_COL32(255, 201, 97, 255),
@@ -318,7 +336,7 @@ Command GameUI::hud(const Puzzle& p) {
     for (auto& c : p.colors)
         if (c.targets || c.gates)
             ++count;
-    float x = 148;
+    float x = 110;
     for (int i = 0; i < 5; ++i) {
         auto& c = p.colors[i];
         if (!c.targets && !c.gates)
@@ -332,7 +350,7 @@ Command GameUI::hud(const Puzzle& p) {
              : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
                                  : "Closed",
              skin.muted, 15);
-        x += std::min(138.f, (w - 266) / count);
+        x += std::min(138.f, (w - 228) / count);
     }
     if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36) || IsKeyPressed(KEY_H))
         hint = !hint;

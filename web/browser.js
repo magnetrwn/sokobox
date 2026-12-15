@@ -147,6 +147,17 @@ byId('file').onchange = async event => {
 };
 
 var Module = {
+    // Use whole 16:9 pixel groups to limit font atlas variants during resizing.
+    // Bound the framebuffer cost on large or high-density screens.
+    fitCanvas(width, height) {
+        const physical = canvas.getBoundingClientRect().width * window.devicePixelRatio;
+        const pixels = Math.max(width * 0.75, Math.min(width * 2, Math.round(physical / 16) * 16));
+        if (canvas.width !== pixels) {
+            canvas.width = pixels;
+            canvas.height = Math.round(height * pixels / width);
+        }
+        return canvas.width;
+    },
     canvas, preRun: [restore], persist,
     palette(ink, panel, button, accent, text) {
         for (const [name, color] of Object.entries({ink, panel, button, accent, text})) {
