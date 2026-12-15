@@ -28,6 +28,13 @@ void text(float x, float y, const std::string& value, ImU32 color, float size = 
     ui::PopFont();
 }
 
+float text_width(const char* value, float size) {
+    ui::PushFont(nullptr, size);
+    const float width = ui::CalcTextSize(value).x;
+    ui::PopFont();
+    return width;
+}
+
 void centered(float x, float y, const std::string& value, ImU32 color, float size = 18) {
     ui::PushFont(nullptr, size);
     ui::GetWindowDrawList()->AddText({roundf(x - ui::CalcTextSize(value.c_str()).x / 2), roundf(y)}, color,
@@ -325,34 +332,42 @@ Command GameUI::hud(const Puzzle& p) {
     if (button(testing ? "Editor" : "Menu", w - 110, 12, 92, 36))
         return testing ? Command::Edit : Command::Home;
     // Size every count from the widest total so all digits stay consistent.
-    const float countSize = std::min(18.f, 44.f / std::to_string(p.targets()).size());
+    constexpr float labelSize = 17, gateSize = 14;
+    const float countSize = std::min(labelSize, 44.f / std::to_string(p.targets()).size());
     centered(50, h - 57, "Targets", skin.cream, 17);
     draw_count(50, h - 21, p.matched, p.targets(), skin.cream, skin.gold, countSize);
     const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
     const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), IM_COL32(108, 235, 194, 255),
                             IM_COL32(100, 202, 255, 255), IM_COL32(255, 201, 97, 255),
                             IM_COL32(255, 243, 210, 255)};
+    // Give each visible color the same label column and the same gap after its total.
+    std::array<std::string, 5> status;
     int count = 0;
-    for (auto& c : p.colors)
-        if (c.targets || c.gates)
-            ++count;
-    float x = 110;
+    float labelWidth = 0, gateWidth = 0;
     for (int i = 0; i < 5; ++i) {
-        auto& c = p.colors[i];
+        const auto& c = p.colors[i];
         if (!c.targets && !c.gates)
             continue;
-        ui::PushFont(nullptr, 18);
-        draw->AddText({roundf(x), h - 54}, colors[i], names[i]);
-        const float countX = roundf(x + ui::CalcTextSize(names[i]).x) + 6 + countSide;
-        ui::PopFont();
-        draw_count(countX, h - 45, c.matched, c.targets, colors[i], colors[i], countSize);
-        text(x, h - 28,
-             !c.gates            ? "No gate"
-             : c.gates == c.open ? "Gate open"
-             : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
-                                 : "Closed",
-             skin.muted, 15);
-        x += std::min(138.f, (w - 228) / count);
+        ++count;
+        status[i] = !c.gates            ? "No gate"
+                    : c.gates == c.open ? "Gate open"
+                    : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
+                                        : "Closed";
+        labelWidth = std::max(labelWidth, text_width(names[i], labelSize));
+        gateWidth = std::max(gateWidth, text_width(status[i].c_str(), gateSize));
+    }
+    const float countOffset = labelWidth + 6 + countSide;
+    const float groupWidth = std::max(countOffset + countSide, gateWidth);
+    const float step = std::min(groupWidth + 32, floorf((w - 228) / std::max(1, count)));
+    float x = 110;
+    for (int i = 0; i < 5; ++i) {
+        if (status[i].empty())
+            continue;
+        const auto& c = p.colors[i];
+        text(x, h - 54, names[i], colors[i], labelSize);
+        draw_count(x + countOffset, h - 45, c.matched, c.targets, colors[i], colors[i], countSize);
+        text(x, h - 28, status[i], skin.muted, gateSize);
+        x += step;
     }
     if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36) || IsKeyPressed(KEY_H))
         hint = !hint;
