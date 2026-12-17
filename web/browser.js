@@ -2,6 +2,7 @@
 
 const byId = id => document.getElementById(id);
 const canvas = byId('canvas');
+const frame = byId('screen');
 const dialog = byId('sets');
 const storage = byId('storage');
 const notice = byId('notice');
@@ -18,7 +19,10 @@ for (const type of ['keydown', 'keypress', 'keyup']) {
     }, true);
 }
 canvas.oncontextmenu = event => event.preventDefault();
-canvas.addEventListener('wheel', event => event.preventDefault(), { passive: false });
+// Leave Ctrl+wheel to the browser. GLFW consumes ordinary wheel events for game zoom.
+canvas.addEventListener('wheel', event => {
+    if (event.ctrlKey) event.stopImmediatePropagation();
+}, { capture: true, passive: true });
 byId('fullscreen').onclick = () => document.documentElement.requestFullscreen();
 byId('back').onclick = () => dialog.close();
 dialog.onclose = () => canvas.focus();
@@ -147,16 +151,21 @@ byId('file').onchange = async event => {
 };
 
 var Module = {
-    // Use whole 16:9 pixel groups to limit font atlas variants during resizing.
-    // Bound the framebuffer cost on large or high-density screens.
+    // Snap once in device pixels. Rounding CSS pixels first makes Firefox resample
+    // the whole canvas at fractional page zoom, even on a 1280-wide display.
     fitCanvas(width, height) {
-        const physical = canvas.getBoundingClientRect().width * window.devicePixelRatio;
-        const pixels = Math.max(width * 0.75, Math.min(width * 2, Math.round(physical / 16) * 16));
-        if (canvas.width !== pixels) {
+        const dpr = window.devicePixelRatio;
+        const available = Math.round(frame.getBoundingClientRect().width * dpr);
+        const pixels = Math.max(16, Math.min(width * 2, Math.floor(available / 16) * 16));
+        const rows = Math.round(height * pixels / width);
+        if (canvas.width !== pixels || canvas.height !== rows) {
             canvas.width = pixels;
-            canvas.height = Math.round(height * pixels / width);
+            canvas.height = rows;
         }
-        return canvas.width;
+        const cssWidth = pixels / dpr + 'px';
+        if (canvas.style.getPropertyValue('--display-width') !== cssWidth)
+            canvas.style.setProperty('--display-width', cssWidth);
+        return pixels;
     },
     canvas, preRun: [restore], persist,
     palette(ink, panel, button, accent, text) {
@@ -165,7 +174,14 @@ var Module = {
             document.documentElement.style.setProperty('--' + name, 'rgb(' + rgb.join(',') + ')');
         }
     },
-    ready() { byId('loading').hidden = true; canvas.focus(); },
+    ready() {
+        // Emscripten GLFW treats fullscreen page zoom as a window resize to the
+        // monitor's aspect ratio. fitCanvas owns density, GLFW keeps logical input units.
+        if (typeof GLFW !== 'undefined')
+            GLFW.devicePixelRatioMQL?.removeEventListener('change', GLFW.onDevicePixelRatioChange);
+        byId('loading').hidden = true;
+        canvas.focus();
+    },
     openLevelsets() {
         if (dialog.open) return;
         listSets();

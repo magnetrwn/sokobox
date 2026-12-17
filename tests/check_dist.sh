@@ -26,4 +26,7 @@ unzip -q dist/sokobox-web.zip -d "$work/web"
 for file in index.html style.css browser.js vendor/fflate-0.8.2.js sokobox.js sokobox.data sokobox.wasm; do
     test -s "$work/web/$file"
 done
+for file in index.html style.css browser.js; do
+    cmp "web/$file" "$work/web/$file"
+done
 printf '\0asm\1\0\0\0' | cmp -n 8 - "$work/web/sokobox.wasm"

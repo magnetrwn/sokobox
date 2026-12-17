@@ -14,6 +14,8 @@ Extract the ZIP for your platform into a writable folder and run `sokobox` or `s
 
 Use a browser with WebGL 2 and a keyboard and mouse. The web build runs entirely in the browser. **Save** writes a levelset to IndexedDB on this device. Wait for the footer to say **Saved in this browser** before leaving. Theme changes persist there too. Private browsing, clearing site data or switching browsers can remove or hide your saves. If the footer warns that storage is temporary, export your work before closing the tab.
 
+Use the wheel over a puzzle to zoom the board. Ctrl+wheel adjusts browser zoom. The canvas fits the available space in whole 16×9 pixel steps, so narrow margins can appear when the display dimensions fall between steps.
+
 The web main menu replaces Exit with **Levelsets**. This opens a local ZIP transfer panel.
 
 - **Desktop to web** — ZIP one levelset folder containing `levelset.ini` and the referenced `.bin` files. Choose **Import ZIP**. A new copy appears in **Level Editor → Open** and enabled puzzles appear under **New Game**. The importer accepts a single folder or loose files at the ZIP root. It limits imports to 16 MiB compressed, 32 MiB unpacked and 1,048,576 board cells per set.
