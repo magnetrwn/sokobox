@@ -410,8 +410,12 @@ Command GameUI::hud(const Puzzle& p) {
     if (button(testing ? "Editor" : "Menu", w - 110, 12, 92, 36))
         return testing ? Command::Edit : Command::Home;
     const float countSize = std::min(17.f, 44.f / std::to_string(p.targets()).size());
-    centered(50, h - 57, p.info.gem_goal() ? "Gems" : "Targets", skin.cream, 17);
-    draw_count(50, h - 21, p.progress(), p.targets(), skin.cream, skin.gold, countSize);
+    constexpr float split = 50;
+    // Center over the visible number and square, excluding the number's left padding.
+    const float numberWidth = text_width(std::to_string(p.progress()).c_str(), countSize);
+    const float labelCenter = split + (countSide - numberWidth) / 4;
+    centered(labelCenter, h - 57, p.info.gem_goal() ? "Gems" : "Boxes", skin.cream, 17);
+    draw_count(split, h - 21, p.progress(), p.targets(), skin.cream, skin.gold, countSize);
     goal_counts(p, view, countSize);
     const bool hasHint = !p.info.hint.empty();
     if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36, false, hasHint) ||
