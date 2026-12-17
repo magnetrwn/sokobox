@@ -35,6 +35,8 @@ std::string block_name(int tile) {
         return "Spacer";
     if (tile == 55)
         return "Player start";
+    if (gem_brush(tile))
+        return gem_types[tile - first_gem_brush].name;
     if (tile < 35)
         return "Wall " + std::to_string(tile + 1);
     const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
@@ -101,7 +103,11 @@ void Editor::palette() {
             label(pos.x + 4, pos.y + 10, "Gap", skin.mint);
         } else {
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
-            ui_sprite(iso.atlas_ref(id == 55 ? 3 : 0), id == 55 ? 0 : id, pos.x + 19, pos.y + 19, 36);
+            if (gem_brush(id)) {
+                const auto& gem = gem_types[id - first_gem_brush];
+                ui_sprite(iso.atlas_ref(Gem::atlas), gem.sprite() + gem_frame(), pos.x + 19, pos.y + 19, 36);
+            } else
+                ui_sprite(iso.atlas_ref(id == 55 ? 3 : 0), id == 55 ? 0 : id, pos.x + 19, pos.y + 19, 36);
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
         }
         if (id == 55)
@@ -109,6 +115,12 @@ void Editor::palette() {
         ui::PopID();
     };
     item(55);
+    ui::TextColored(ImColor(skin.muted), "Gems");
+    for (int i = 0; i < int(gem_types.size()); ++i) {
+        if (i)
+            ui::SameLine(0, 4);
+        item(first_gem_brush + i);
+    }
     const char* titles[] = {"Crates", "Shadows", "Gates", "Lowered gates", "Walls & blocks"};
     for (int group = 0; group < 5; ++group) {
         ui::Dummy({0, 2});
@@ -235,7 +247,10 @@ void Editor::preview() {
                         float scale = diamond ? 1.f : 0.88f;
                         if (!diamond && i && cell.is_walkable_movable_stack())
                             scale = 0.58f;
-                        ui_sprite(iso.atlas_ref(cell.tileset[i]), tile, p.x, p.y - rise, roundf(size * scale));
+                        if (cell.gem_kind(i) >= 0)
+                            tile += gem_frame();
+                        const float lift = diamond ? IsometricView::sprite_lift(cell.tileset[i], size) : 0.f;
+                        ui_sprite(iso.atlas_ref(cell.tileset[i]), tile, p.x, p.y - rise - lift, roundf(size * scale));
                     }
                     if (diamond && !cell.is_walkable_movable_stack())
                         rise += size * 0.5f;
@@ -247,7 +262,7 @@ void Editor::preview() {
                 }
                 if (x == int(l.x) && y == int(l.y))
                     ui_sprite(iso.atlas_ref(IsometricView::PLAYER_ATLAS), 0, p.x,
-                           p.y - (diamond ? IsometricView::player_lift(size) : 0.f),
+                           p.y - (diamond ? IsometricView::sprite_lift(IsometricView::PLAYER_ATLAS, size) : 0.f),
                            diamond ? size : roundf(size * 0.88f));
             }
     }
@@ -282,7 +297,12 @@ void Editor::settings() {
     field("Levelset name", draft.name);
     field("Author", draft.author);
     field("Set description", draft.description);
-    ui::TextColored(ImColor(skin.mint), "Sokoban   /   Box goals");
+    ui::TextColored(ImColor(skin.mint), "Level goal");
+    if (ui::RadioButton("Boxes", !l.gem_goal()))
+        l.type = "box";
+    ui::SameLine();
+    if (ui::RadioButton("Gems", l.gem_goal()))
+        l.type = "gem";
     ui::Text("Level %zu of %zu", current + 1, boards.size());
     ui::TextWrapped("Use the start block for the player. Resizing keeps the top left.");
     if (boards.size() > 1 && ui::Button("Remove level", {col, 32}))

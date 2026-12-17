@@ -2,6 +2,12 @@
 #include "puzzle.hpp"
 #include <memory>
 
+// Palette IDs after the player start refer to the animated item atlas.
+constexpr int first_gem_brush = 56;
+inline bool gem_brush(int tile) {
+    return tile >= first_gem_brush && tile < first_gem_brush + int(gem_types.size());
+}
+
 class Editor {
     struct Snapshot {
         usize w, h, x, y;

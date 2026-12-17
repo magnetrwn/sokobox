@@ -183,9 +183,67 @@ void frame_input() {
     ImGui_ImplOpenGL3_NewFrame();
     ui::NewFrame();
 }
+
+void gem_counts(const Puzzle& p, const Atlas& atlas, float countSize) {
+    const ImU32 colors[] = {IM_COL32(255, 201, 97, 255), IM_COL32(100, 202, 255, 255),
+                            IM_COL32(108, 235, 194, 255), IM_COL32(255, 243, 210, 255)};
+    auto* draw = ui::GetWindowDrawList();
+    const float step = std::min(204.f, floorf((width() - 228) / gem_types.size()));
+    const float y = height() - 32;
+    const int frame = gem_frame();
+    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
+    for (usize i = 0; i < gem_types.size(); ++i) {
+        const float x = 110 + i * step;
+        const auto& gem = gem_types[i];
+        const auto& count = p.gems[i];
+        ui_sprite(atlas, gem.sprite() + frame, x + 17, y, 48);
+        text(x + 40, y - 22, gem.name, colors[i], 17);
+        draw_count(x + 64, y + 11, count.collected, count.total, colors[i], colors[i], countSize);
+    }
+    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
+}
+
+void crate_counts(const Puzzle& p, float countSize) {
+    constexpr float labelSize = 17, gateSize = 14;
+    const float w = width(), h = height();
+    const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
+    const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), IM_COL32(108, 235, 194, 255),
+                            IM_COL32(100, 202, 255, 255), IM_COL32(255, 201, 97, 255),
+                            IM_COL32(255, 243, 210, 255)};
+    // Give each visible color the same label column and the same gap after its total.
+    std::array<std::string, 5> status;
+    int count = 0;
+    float labelWidth = 0, gateWidth = 0;
+    for (int i = 0; i < 5; ++i) {
+        const auto& c = p.colors[i];
+        if (!c.targets && !c.gates)
+            continue;
+        ++count;
+        status[i] = !c.gates            ? "No gate"
+                    : c.gates == c.open ? "Gate open"
+                    : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
+                                        : "Closed";
+        labelWidth = std::max(labelWidth, text_width(names[i], labelSize));
+        gateWidth = std::max(gateWidth, text_width(status[i].c_str(), gateSize));
+    }
+    const float countOffset = labelWidth + 6 + countSide;
+    const float groupWidth = std::max(countOffset + countSide, gateWidth);
+    const float step = std::min(groupWidth + 32, floorf((w - 228) / std::max(1, count)));
+    float x = 110;
+    for (int i = 0; i < 5; ++i) {
+        if (status[i].empty())
+            continue;
+        const auto& c = p.colors[i];
+        text(x, h - 54, names[i], colors[i], labelSize);
+        draw_count(x + countOffset, h - 45, c.matched, c.targets, colors[i], colors[i], countSize);
+        text(x, h - 28, status[i], skin.muted, gateSize);
+        x += step;
+    }
+}
+
 } // namespace
 
-GameUI::GameUI(const IsometricView& iso, Editor& editor) : scene(iso), editor(editor) {
+GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso), editor(editor) {
     IMGUI_CHECKVERSION();
     ui::CreateContext();
     auto& io = ui::GetIO();
@@ -331,44 +389,13 @@ Command GameUI::hud(const Puzzle& p) {
         return Command::Restart;
     if (button(testing ? "Editor" : "Menu", w - 110, 12, 92, 36))
         return testing ? Command::Edit : Command::Home;
-    // Size every count from the widest total so all digits stay consistent.
-    constexpr float labelSize = 17, gateSize = 14;
-    const float countSize = std::min(labelSize, 44.f / std::to_string(p.targets()).size());
-    centered(50, h - 57, "Targets", skin.cream, 17);
-    draw_count(50, h - 21, p.matched, p.targets(), skin.cream, skin.gold, countSize);
-    const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
-    const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), IM_COL32(108, 235, 194, 255),
-                            IM_COL32(100, 202, 255, 255), IM_COL32(255, 201, 97, 255),
-                            IM_COL32(255, 243, 210, 255)};
-    // Give each visible color the same label column and the same gap after its total.
-    std::array<std::string, 5> status;
-    int count = 0;
-    float labelWidth = 0, gateWidth = 0;
-    for (int i = 0; i < 5; ++i) {
-        const auto& c = p.colors[i];
-        if (!c.targets && !c.gates)
-            continue;
-        ++count;
-        status[i] = !c.gates            ? "No gate"
-                    : c.gates == c.open ? "Gate open"
-                    : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
-                                        : "Closed";
-        labelWidth = std::max(labelWidth, text_width(names[i], labelSize));
-        gateWidth = std::max(gateWidth, text_width(status[i].c_str(), gateSize));
-    }
-    const float countOffset = labelWidth + 6 + countSide;
-    const float groupWidth = std::max(countOffset + countSide, gateWidth);
-    const float step = std::min(groupWidth + 32, floorf((w - 228) / std::max(1, count)));
-    float x = 110;
-    for (int i = 0; i < 5; ++i) {
-        if (status[i].empty())
-            continue;
-        const auto& c = p.colors[i];
-        text(x, h - 54, names[i], colors[i], labelSize);
-        draw_count(x + countOffset, h - 45, c.matched, c.targets, colors[i], colors[i], countSize);
-        text(x, h - 28, status[i], skin.muted, gateSize);
-        x += step;
-    }
+    const float countSize = std::min(17.f, 44.f / std::to_string(p.targets()).size());
+    centered(50, h - 57, p.info.gem_goal() ? "Gems" : "Targets", skin.cream, 17);
+    draw_count(50, h - 21, p.progress(), p.targets(), skin.cream, skin.gold, countSize);
+    if (p.info.gem_goal())
+        gem_counts(p, view.atlas_ref(Gem::atlas), countSize);
+    else
+        crate_counts(p, countSize);
     if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36) || IsKeyPressed(KEY_H))
         hint = !hint;
     if (hint) {

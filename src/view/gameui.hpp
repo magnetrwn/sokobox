@@ -6,6 +6,7 @@ enum class Screen { Main, Levels, Options, Play, Edit };
 enum class Command { None, Browse, Load, Exit, Home, Options, Restart, Next, Edit, Test };
 
 class GameUI {
+    const IsometricView& view;
     MenuScene scene;
     Editor& editor;
     bool huesChanged = false, saveFailed = false;

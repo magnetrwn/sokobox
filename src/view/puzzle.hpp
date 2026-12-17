@@ -7,6 +7,10 @@ struct Circuit {
     bool active() const { return targets && matched == targets; }
 };
 
+struct GemCount {
+    usize collected = 0, total = 0;
+};
+
 class Puzzle {
     struct Gate {
         usize index;
@@ -16,17 +20,21 @@ class Puzzle {
     std::vector<Gate> gates;
     double transition_time = 0;
     void update_gates(bool animate);
+    void update_goal();
 
   public:
     const LevelInfo info;
     World world;
     ActionManager player;
     std::array<Circuit, 5> colors;
+    std::array<GemCount, gem_types.size()> gems;
+    GemCount pickups;
     usize moves = 0, matched = 0;
     double elapsed = 0;
     bool solved = false, expired = false;
     Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged, const World* preview = nullptr);
-    usize targets() const { return shadows.size(); }
+    usize targets() const { return info.gem_goal() ? pickups.total : shadows.size(); }
+    usize progress() const { return info.gem_goal() ? pickups.collected : matched; }
     void advance(double dt, double tick_duration, bool running);
     void input(bool running = false);
     void tick();

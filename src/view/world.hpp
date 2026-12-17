@@ -19,6 +19,17 @@
 
 using u8_8 = std::array<u8, 8>;
 
+// Each row of a_items is one eight-frame animation, stored by its first sprite.
+struct Gem {
+    const char* name;
+    u8 row;
+    static constexpr u8 atlas = IsometricView::ANIMATED_ITEMS_ATLAS, frames = 8;
+    constexpr u8 sprite() const { return row * frames; }
+};
+inline constexpr std::array<Gem, 4> gem_types{{
+    {"Coins", 0}, {"Blue Gems", 6}, {"Green Gems", 7}, {"Stars", 8}
+}};
+
 struct WorldElement {
     constexpr static u8 END = U8MAX;
     constexpr static u8 SKIP = U8MAX - 1;
@@ -94,6 +105,23 @@ struct WorldElement {
         return (tileset[idx] == 0 and (stacked_tiles[idx+1] == END) and (
             stacked_tiles[idx] == 35 or stacked_tiles[idx] == 36 or stacked_tiles[idx] == 37 or stacked_tiles[idx] == 38 or stacked_tiles[idx] == 39
         ));
+    }
+
+    int gem_kind(usize idx = 0) const {
+        if (tileset[idx] == Gem::atlas && animation_steps[idx] == Gem::frames)
+            for (usize i = 0; i < gem_types.size(); ++i)
+                if (stacked_tiles[idx] == gem_types[i].sprite())
+                    return static_cast<int>(i);
+        return -1;
+    }
+
+    // Pickups block crates. Only a player can enter and consume one.
+    bool is_pickup() const {
+        return gem_kind() >= 0 && stacked_tiles[1] == END;
+    }
+
+    bool player_can_enter() const {
+        return empty() || is_walkable() || is_pickup();
     }
 
     // TODO: turn to "in set" when refactoring to avoid magic

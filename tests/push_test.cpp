@@ -49,7 +49,7 @@ static void move(Puzzle& game, int key) {
 
 static void test_levels(IsometricView& iso, MergedTexture& merged) {
     const auto set = LevelSet::read("levels/test_demo_levels");
-    check(set.levels.size() == 2 && set.levels[1].timeout == 120, "Missing starter levels");
+    check(set.levels.size() == 4 && set.levels[1].timeout == 120, "Missing starter levels");
     Puzzle first(set.levels[0], iso, merged);
     check(first.world.get(4, 3).stacked_tiles[0] == 45, "Red gate should start raised");
     move(first, KEY_S);
@@ -83,6 +83,84 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
         rejected = true;
     }
     check(rejected, "Mismatched dimensions accepted");
+    direction = KEY_S;
+}
+
+static void test_gems(IsometricView& iso, MergedTexture& merged) {
+    auto set = LevelSet::read("levels/test_demo_levels");
+    Puzzle trail(set.levels[2], iso, merged);
+    check(trail.info.gem_goal() && trail.targets() == 6 && !trail.progress(), "Missing trail pickups");
+    for (int frame = 0; frame < 9; ++frame) {
+        auto check_sprite = [&](int x, int y, int first) {
+            const auto& cell = trail.world.get_ref(x, y);
+            check(cell.tileset[0] == 1 && cell.stacked_tiles[0] == first &&
+                      cell.animation_steps[0] == 8 && cell.anim_step[0] == frame % 8,
+                  "Incorrect pickup atlas, row or animation");
+        };
+        check_sprite(2, 1, 0);
+        check_sprite(4, 1, 48);
+        check_sprite(7, 4, 56);
+        check_sprite(1, 5, 64);
+        trail.world.step_animations();
+    }
+    direction = KEY_D;
+    trail.input();
+    check(trail.world.get(2, 1).is_pickup() && !trail.progress(), "Pickup disappeared before arrival");
+    for (usize i = 0; i < util::cfg_usize("Settings.Timing", "ACTION_STEPS"); ++i)
+        trail.tick();
+    check(trail.progress() == 1 && trail.world.get(2, 1).is_player(), "Player did not take coin");
+    move(trail, KEY_A);
+    for (int i = 0; i < 6; ++i)
+        move(trail, KEY_D);
+    check(trail.progress() == 2 && trail.world.get(2, 1).empty(), "Collected coin counted twice");
+    for (int i = 0; i < 4; ++i)
+        move(trail, KEY_S);
+    for (int i = 0; i < 6; ++i)
+        move(trail, KEY_A);
+    check(trail.solved && trail.gems[0].collected == 3 && trail.gems[1].collected == 1 &&
+              trail.gems[2].collected == 1 && trail.gems[3].collected == 1, "Trail totals incorrect");
+
+    Puzzle vault(set.levels[3], iso, merged);
+    move(vault, KEY_S);
+    move(vault, KEY_S);
+    check(!vault.solved && !vault.progress() && vault.colors[0].open, "Gate counted as a pickup");
+    vault.input(); // The coin prevents pushing the crate off its shadow.
+    check(!vault.world.is_player_moving() && vault.moves == 2 && vault.world.get(2, 5).is_pickup(),
+          "Crate entered a pickup cell");
+    for (int key : {KEY_A, KEY_S, KEY_S, KEY_D, KEY_D, KEY_W, KEY_W, KEY_D, KEY_D,
+                    KEY_S, KEY_S, KEY_W, KEY_W, KEY_W, KEY_W, KEY_D, KEY_D, KEY_S, KEY_S})
+        move(vault, key);
+    check(vault.solved && vault.progress() == 5, "Vault did not finish on the star");
+
+    Editor editor(iso, merged);
+    editor.level().type = "gem";
+    editor.paint(0, 0, 40);
+    bool rejected = false;
+    try {
+        Puzzle missing(editor.level(), iso, merged, &editor.board());
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    check(rejected, "Shadow alone enabled a gem level");
+    editor.paint(5, 3, first_gem_brush + 3);
+    check(!editor.stack(5, 3, 35) && !editor.stack(0, 0, first_gem_brush), "Pickup stacking accepted");
+    Puzzle preview(editor.level(), iso, merged, &editor.board());
+    move(preview, KEY_D);
+    check(preview.solved && !preview.matched && editor.board().get(5, 3).is_pickup(),
+          "Unmatched shadow blocked completion or pickup lost from editor");
+
+    // A pickup blocks a crate only until the player reaches it via another path.
+    editor.paint(5, 3, 35);
+    editor.paint(6, 3, first_gem_brush + 1);
+    editor.paint(8, 2, first_gem_brush + 2);
+    Puzzle blocked(editor.level(), iso, merged, &editor.board());
+    direction = KEY_D;
+    blocked.input();
+    check(!blocked.moves && blocked.world.get(6, 3).is_pickup(), "Blue gem failed to block push");
+    for (int key : {KEY_W, KEY_D, KEY_D, KEY_S, KEY_W, KEY_A, KEY_A, KEY_S, KEY_D})
+        move(blocked, key);
+    check(blocked.world.get(6, 3).is_movable() && blocked.progress() == 1,
+          "Collected gem kept blocking the crate");
     direction = KEY_S;
 }
 
@@ -219,6 +297,11 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     loaded.save(root);
     library.scan(root);
     check(library.sets.size() == 2, "Imported set should be saved separately");
+    const auto& copy = library.sets[library.sets[0].levels.size() == 4 ? 0 : 1];
+    check(copy.levels.size() == 4 && copy.levels[2].gem_goal() && copy.levels[2].playable(),
+          "Saving a mixed set lost its gem goal");
+    Puzzle saved(copy.levels[2], iso, merged);
+    check(saved.targets() == 6 && saved.gems[1].total == 1, "Gem board did not round-trip");
     direction = KEY_S;
 }
 
@@ -445,6 +528,7 @@ static void test_pushes(float size, const char* root) {
     auto merged = MergedTexture::build({&graphics, &animated, &items, &player});
     if (size == 128) {
         test_levels(iso, merged);
+        test_gems(iso, merged);
         test_opposite_gates(iso, merged);
         if (root)
             test_editor(iso, merged, root);
@@ -480,6 +564,24 @@ static void test_pushes(float size, const char* root) {
         UnloadImage(expected);
         UnloadImage(actual);
         compare(standing, target);
+        standing.set(1, 1, El(1, 48, 8));
+        for (int i = 0; i < 8; ++i) {
+            // The merged RGBA8 copy and native RGB5A1 sampler can round a channel
+            // differently by one unit. Check each pose and its exact lifted position.
+            Image cached = render(standing, target);
+            BeginTextureMode(target);
+            ClearBackground(BLACK);
+            animated.draw(48 + i, f32_2{312 - size / 2, 64}, size / 32, size / 32);
+            EndTextureMode();
+            Image pose = LoadImageFromTexture(target.texture);
+            const auto* pixels = static_cast<const u8*>(cached.data);
+            check(std::equal(pixels, pixels + cached.width * cached.height * 4,
+                             static_cast<const u8*>(pose.data), [](int a, int b) { return std::abs(a - b) <= 1; }),
+                  "Animated pickup is misaligned or on the wrong frame");
+            UnloadImage(pose);
+            UnloadImage(cached);
+            standing.step_animations();
+        }
     }
     // At fractional player scales, nearest sampling ties can differ between
     // atlases. During pushes the player uses the same atlas in both paths.

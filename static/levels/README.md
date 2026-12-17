@@ -14,6 +14,19 @@ A levelset descriptor is structured as follows:
 + `[Set.Overview]`, an overview section containing settings shared by all levels 
 + `[Set.Levels.#]`, a section for each level settings, where `#` matches the `LEVEL_ID` integer
 
+## Level goals
+
+Each level has its own `LEVEL_COMPLETE_TYPE`. Choose **Boxes** or **Gems** in
+the editor's level settings. A set can contain both types.
+
+- `box` requires a matching crate on every shadow.
+- `gem` requires the player to pick up every coin, blue gem, green gem and
+  star. Each pickup occupies its own tile and blocks crates until collected.
+  Shadows still control gates, but have no bearing on the score.
+
+The four pickups use rows 0, 6, 7 and 8 of `a_items` respectively. The board
+stores atlas 1, the first sprite of the row (0, 48, 56 or 64) and eight frames.
+
 ## Metal gates
 
 Place a raised gate to block a passage or a lowered gate to leave it open.
@@ -41,7 +54,7 @@ LEVELSET_COUNT = 2
 LEVEL_ID = 0
 LEVEL_NAME = Test Level 1
 LEVEL_DESCRIPTION = This is the first test level.
-LEVEL_HINT = Try pushing the crate onto the target.
+LEVEL_HINT = Walk over the coin to collect it.
 LEVEL_VALID = true
 LEVEL_COMPLETE_TYPE = gem
 LEVEL_COMPLETE_TIMEOUT_S = 0

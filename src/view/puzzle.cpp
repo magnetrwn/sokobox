@@ -16,6 +16,12 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
     world.validate_sprites();
     for (usize i = 0; i < world.size(); ++i) {
         const auto& cell = world.data()[i];
+        if (int kind = cell.gem_kind(); kind >= 0) {
+            if (!cell.is_pickup())
+                throw std::runtime_error("Invalid stack on a pickup");
+            ++gems[kind].total;
+            ++pickups.total;
+        }
         if (cell.tileset[0] != 0)
             continue;
         int tile = cell.stacked_tiles[0];
@@ -31,12 +37,13 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
         }
     }
     if (!targets())
-        throw std::runtime_error("Box level has no targets");
+        throw std::runtime_error(info.gem_goal() ? "Gem level has no pickups" : "Box level has no targets");
     update_gates(false);
     auto spawn = world.get(info.x, info.y);
-    if (!spawn.empty() && !spawn.is_walkable())
+    if (!spawn.player_can_enter())
         throw std::runtime_error("Player start is blocked");
     player.set(info.x, info.y);
+    update_goal();
 }
 
 void Puzzle::update_gates(bool animate) {
@@ -74,7 +81,19 @@ void Puzzle::update_gates(bool animate) {
                                             WorldTransition::GATE_STEPS));
         }
     }
-    solved = matched == targets() && !world.is_tile_moving();
+}
+
+// Called only after spawning or settling a move.
+void Puzzle::update_goal() {
+    const auto x = player.get_x(), y = player.get_y();
+    auto cell = world.get(x, y);
+    if (int kind = cell.gem_kind(); kind >= 0) {
+        ++gems[kind].collected;
+        ++pickups.collected;
+        cell.pop_front();
+        world.set(x, y, cell);
+    }
+    solved = progress() == targets() && !world.is_tile_moving();
 }
 
 void Puzzle::advance(double dt, double tick_duration, bool running) {
@@ -106,6 +125,8 @@ void Puzzle::input(bool running) {
 void Puzzle::tick() {
     bool moving = world.is_player_moving() || world.is_tile_moving();
     world.step_transitions();
-    if (moving && !world.is_player_moving() && !world.is_tile_moving())
+    if (moving && !world.is_player_moving() && !world.is_tile_moving()) {
         update_gates(true);
+        update_goal();
+    }
 }

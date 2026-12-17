@@ -7,7 +7,9 @@ struct LevelInfo {
     std::string name, description, hint, type, path;
     usize id, width, height, x, y, timeout;
     bool valid;
-    bool playable() const { return valid && type == "box"; }
+    bool gem_goal() const { return type == "gem"; }
+    bool supported() const { return type == "box" || gem_goal(); }
+    bool playable() const { return valid && supported(); }
 };
 
 struct LevelSet {

@@ -24,7 +24,7 @@ class MenuScene {
         };
         float center = roundf(h / 2) + lane * tile / 2;
         distance = -1 - edge(-dy, center);
-        end = edge(dy, center - IsometricView::player_lift(tile));
+        end = edge(dy, center - IsometricView::sprite_lift(IsometricView::PLAYER_ATLAS, tile));
         progress = 0;
     }
 
@@ -53,7 +53,7 @@ class MenuScene {
         const ImU32 tint = IM_COL32(218, 218, 218, 255);
         auto player = [&] {
             ui_sprite(iso.atlas_ref(IsometricView::PLAYER_ATLAS), walk.stacked_tiles[0] + pose,
-                      x, y - IsometricView::player_lift(tile), tile, tint);
+                      x, y - IsometricView::sprite_lift(IsometricView::PLAYER_ATLAS, tile), tile, tint);
         };
         draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
         if (dy > 0)

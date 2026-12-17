@@ -127,6 +127,12 @@ void Editor::resize(usize width, usize height) {
     reset_view();
 }
 
+static WorldElement brush_cell(int tile) {
+    if (gem_brush(tile))
+        return El(Gem::atlas, gem_types[tile - first_gem_brush].sprite(), Gem::frames);
+    return El(0, tile);
+}
+
 void Editor::paint(usize x, usize y, int tile, bool startStroke) {
     if (board().is_oob(x, y))
         return;
@@ -142,7 +148,7 @@ void Editor::paint(usize x, usize y, int tile, bool startStroke) {
     } else if (tile == 55) {
         info.x = x;
         info.y = y;
-        if (!cell.is_walkable())
+        if (!cell.player_can_enter())
             cell = WorldElement();
     } else {
         if (tile >= 35 && tile < 40 && (cell.is_walkable() || cell.is_walkable_movable_stack())) {
@@ -150,8 +156,8 @@ void Editor::paint(usize x, usize y, int tile, bool startStroke) {
                 cell.pop_end();
             cell.push_end(El(0, tile));
         } else
-            cell = El(0, tile);
-        if (spawn && !cell.is_walkable())
+            cell = brush_cell(tile);
+        if (spawn && !cell.player_can_enter())
             info.x = info.y = USIZEMAX;
     }
     board().set(x, y, cell);
@@ -180,9 +186,13 @@ bool Editor::stack(usize x, usize y, int tile, bool startStroke) {
             status = "Place a base before adding a spacer.";
             return false;
         }
-        WorldElement next = El(0, tile);
+        WorldElement next = brush_cell(tile);
         if (!cell.empty()) {
             const int base = cell.stacked_tiles[0];
+            if (cell.is_pickup() || next.is_pickup()) {
+                status = "Pickups need a tile of their own.";
+                return false;
+            }
             const bool special = cell.tileset[0] == 0 && base >= 40 && base < 55;
             if (special && !(cell.is_walkable() && next.is_movable())) {
                 status = "Only one crate fits on a shadow or open gate.";
@@ -204,8 +214,8 @@ bool Editor::stack(usize x, usize y, int tile, bool startStroke) {
 void Editor::open(const LevelSet& source) {
     std::vector<std::unique_ptr<World>> loaded;
     for (const auto& l : source.levels) {
-        if (l.type != "box")
-            throw std::runtime_error("The editor supports box levels only.");
+        if (!l.supported())
+            throw std::runtime_error("The editor supports box and gem levels.");
         std::unique_ptr<World> world(new World(0, 0, iso, merged));
         WorldSerializer::load(l.path, *world);
         if (world->width() != l.width || world->height() != l.height)
@@ -261,8 +271,11 @@ void Editor::save(const std::string& root) {
         bool target = false;
         for (usize i = 0; i < world.size(); ++i) {
             const auto& c = world.data()[i];
-            if (c.tileset[0] == 0 && c.stacked_tiles[0] >= 40 && c.stacked_tiles[0] < 45)
+            const bool shadow = c.tileset[0] == 0 && c.stacked_tiles[0] >= 40 && c.stacked_tiles[0] < 45;
+            if (l.gem_goal() ? c.is_pickup() : shadow) {
                 target = true;
+                break;
+            }
         }
         bool enabled = l.valid && target;
         if (!enabled)
@@ -274,7 +287,7 @@ void Editor::save(const std::string& root) {
         section["LEVEL_DESCRIPTION"] = l.description;
         section["LEVEL_HINT"] = l.hint;
         section["LEVEL_VALID"] = enabled ? "true" : "false";
-        section["LEVEL_COMPLETE_TYPE"] = "box";
+        section["LEVEL_COMPLETE_TYPE"] = l.type;
         section["LEVEL_COMPLETE_TIMEOUT_S"] = std::to_string(l.timeout);
         section["LEVEL_WIDTH"] = std::to_string(l.width);
         section["LEVEL_HEIGHT"] = std::to_string(l.height);

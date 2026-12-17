@@ -42,7 +42,7 @@ void ActionManager::step(bool running) {
             world.move_tile(WorldTransition(
                 {static_cast<f32>(x), static_cast<f32>(y)}, bx, by,
                 increment, crate, destination, STEPS));
-        } else if (!floor.empty() and !floor.is_walkable()) {
+        } else if (!floor.player_can_enter()) {
             continue;
         }
 

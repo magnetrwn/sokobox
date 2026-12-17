@@ -102,17 +102,16 @@ public:
         };
     }
 
-    // A block rises half a sprite height. Lift the player by half a block
-    // so the feet land at the ground diamond's center, not its front tip.
-    static constexpr usize PLAYER_ATLAS = 3;
-    static f32 player_lift(f32 tile_height) { return tile_height * 0.25f; }
+    // The player and floating items share the same half-block lift above the floor.
+    static constexpr usize ANIMATED_ITEMS_ATLAS = 1, PLAYER_ATLAS = 3;
+    static f32 sprite_lift(usize atlas_idx, f32 tile_height) {
+        return atlas_idx == PLAYER_ATLAS || atlas_idx == ANIMATED_ITEMS_ATLAS ? tile_height * 0.25f : 0.f;
+    }
 
     f32_2 sprite_origin(f32 x, f32 y, usize atlas_idx) const {
         f32_2 origin = to_isometric(x, y, atlas_idx);
-        if (atlas_idx == PLAYER_ATLAS) {
-            const auto& a = atlv[atlas_idx];
-            origin.y -= player_lift(std::round(a.atlas.tile_size().y * a.tile_scale));
-        }
+        const auto& a = atlv[atlas_idx];
+        origin.y -= sprite_lift(atlas_idx, std::round(a.atlas.tile_size().y * a.tile_scale));
         return origin;
     }
 

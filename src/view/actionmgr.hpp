@@ -23,7 +23,7 @@ public:
         pl_x = x;
         pl_y = y;
         auto cell = world.get(x, y);
-        if (!cell.is_walkable()) cell = WorldElement();
+        if (!cell.player_can_enter()) cell = WorldElement();
         cell.push_end(El::PLAYER_IDLE());
         world.set(x, y, cell);
     }
