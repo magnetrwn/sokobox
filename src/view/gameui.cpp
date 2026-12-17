@@ -53,7 +53,13 @@ void draw_count(float x, float centerY, usize matched, usize total, ImU32 label,
     centered(x + side / 2, top, std::to_string(total), skin.panel, size);
 }
 
-bool button(const char* label, float x, float y, float w, float h, bool primary = false) {
+bool button(const char* label, float x, float y, float w, float h, bool primary = false, bool enabled = true) {
+    const float font = h >= 50 ? 24 : 17;
+    if (!enabled) {
+        rect(x, y, w, h, skin.navy);
+        centered(x + w / 2, y + (h - font) / 2, label, skin.muted, font);
+        return false;
+    }
     ui::SetCursorScreenPos({x, y});
     bool pressed = ui::InvisibleButton(label, {w, h}, ImGuiButtonFlags_EnableNav);
     bool hover = ui::IsItemHovered() || ui::IsItemFocused();
@@ -68,7 +74,6 @@ bool button(const char* label, float x, float y, float w, float h, bool primary 
          primary ? (hover ? skin.cream : skin.gold)
                  : (hover ? skin.hover : skin.button));
     rect(x, y, w, 3, primary ? skin.cream : (hover ? skin.hoverHighlight : skin.bevel));
-    float font = h >= 50 ? 24 : 17;
     centered(x + w / 2, y + (h - font) / 2, label, primary ? skin.ink : skin.cream, font);
     return pressed;
 }
@@ -190,7 +195,7 @@ struct GoalGroup {
     int sprite;
     ImU32 color;
     usize current, total;
-    std::string status;
+    const char* status;
 };
 
 void goal_counts(const Puzzle& p, const IsometricView& view, float countSize) {
@@ -198,6 +203,7 @@ void goal_counts(const Puzzle& p, const IsometricView& view, float countSize) {
                     blue = IM_COL32(100, 202, 255, 255), yellow = IM_COL32(255, 201, 97, 255),
                     plain = IM_COL32(255, 243, 210, 255);
     const bool gems = p.info.gem_goal();
+    constexpr auto inactive = "Gate: inactive";
     std::array<GoalGroup, 5> groups{};
     usize count = 0;
     if (gems) {
@@ -218,10 +224,7 @@ void goal_counts(const Puzzle& p, const IsometricView& view, float countSize) {
                 continue;
             auto& group = groups[count++];
             group = {names[i], first + int(i), colors[i], c.matched, c.targets, {}};
-            group.status = !c.gates            ? "No gate"
-                           : c.gates == c.open ? "Gate open"
-                           : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
-                                               : "Closed";
+            group.status = !c.gates ? "No gate" : c.active() ? "Gate: active" : inactive;
         }
     }
 
@@ -230,11 +233,11 @@ void goal_counts(const Puzzle& p, const IsometricView& view, float countSize) {
 
     // Reserve identical icon, label and count columns, even for narrow animation frames.
     constexpr float labelSize = 17, gateSize = 14, iconColumn = 46;
-    float labelWidth = 0, gateWidth = 0;
-    for (usize i = 0; i < count; ++i) {
+    // Keep the columns fixed when the gate circuit changes state.
+    const float gateWidth = gems ? 0.f : text_width(inactive, gateSize);
+    float labelWidth = 0;
+    for (usize i = 0; i < count; ++i)
         labelWidth = std::max(labelWidth, text_width(groups[i].label, labelSize));
-        gateWidth = std::max(gateWidth, text_width(groups[i].status.c_str(), gateSize));
-    }
     const float countOffset = labelWidth + 6 + countSide;
     const float groupWidth = iconColumn + std::max(countOffset + countSide, gateWidth);
     const float step = std::min(groupWidth + 32, floorf((width() - 228) / count));
@@ -410,13 +413,15 @@ Command GameUI::hud(const Puzzle& p) {
     centered(50, h - 57, p.info.gem_goal() ? "Gems" : "Targets", skin.cream, 17);
     draw_count(50, h - 21, p.progress(), p.targets(), skin.cream, skin.gold, countSize);
     goal_counts(p, view, countSize);
-    if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36) || IsKeyPressed(KEY_H))
+    const bool hasHint = !p.info.hint.empty();
+    if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36, false, hasHint) ||
+        (hasHint && IsKeyPressed(KEY_H)))
         hint = !hint;
-    if (hint) {
+    if (hasHint && hint) {
         rect(0, h - 136, w, 69, skin.ink);
         ui::SetCursorScreenPos({20, h - 124});
         ui::PushTextWrapPos(w - 20);
-        ui::TextWrapped("%s", p.info.hint.empty() ? p.info.description.c_str() : p.info.hint.c_str());
+        ui::TextWrapped("%s", p.info.hint.c_str());
         ui::PopTextWrapPos();
     }
     if (stats)
