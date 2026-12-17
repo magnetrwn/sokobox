@@ -45,11 +45,12 @@ void centered(float x, float y, const std::string& value, ImU32 color, float siz
 constexpr float countSide = 26;
 
 // x is the boundary between the matched count and the highlighted total.
-void draw_count(float x, float centerY, usize matched, usize total, ImU32 label, ImU32 accent, float size) {
+void draw_count(float x, float centerY, usize matched, usize total, ImU32 label, ImU32 accent, float size,
+                float side = countSide) {
     const float top = centerY - size / 2;
-    centered(x - countSide / 2, top, std::to_string(matched), label, size);
-    rect(x, centerY - countSide / 2, countSide, countSide, accent);
-    centered(x + countSide / 2, top, std::to_string(total), skin.panel, size);
+    centered(x - side / 2, top, std::to_string(matched), label, size);
+    rect(x, centerY - side / 2, side, side, accent);
+    centered(x + side / 2, top, std::to_string(total), skin.panel, size);
 }
 
 bool button(const char* label, float x, float y, float w, float h, bool primary = false) {
@@ -184,61 +185,77 @@ void frame_input() {
     ui::NewFrame();
 }
 
-void gem_counts(const Puzzle& p, const Atlas& atlas, float countSize) {
-    const ImU32 colors[] = {IM_COL32(255, 201, 97, 255), IM_COL32(100, 202, 255, 255),
-                            IM_COL32(108, 235, 194, 255), IM_COL32(255, 243, 210, 255)};
-    auto* draw = ui::GetWindowDrawList();
-    const float step = std::min(204.f, floorf((width() - 228) / gem_types.size()));
-    const float y = height() - 32;
-    const int frame = gem_frame();
-    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
-    for (usize i = 0; i < gem_types.size(); ++i) {
-        const float x = 110 + i * step;
-        const auto& gem = gem_types[i];
-        const auto& count = p.gems[i];
-        ui_sprite(atlas, gem.sprite() + frame, x + 17, y, 48);
-        text(x + 40, y - 22, gem.name, colors[i], 17);
-        draw_count(x + 64, y + 11, count.collected, count.total, colors[i], colors[i], countSize);
-    }
-    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
-}
+struct GoalGroup {
+    const char* label;
+    int sprite;
+    ImU32 color;
+    usize current, total;
+    std::string status;
+};
 
-void crate_counts(const Puzzle& p, float countSize) {
-    constexpr float labelSize = 17, gateSize = 14;
-    const float w = width(), h = height();
-    const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
-    const ImU32 colors[] = {IM_COL32(255, 131, 117, 255), IM_COL32(108, 235, 194, 255),
-                            IM_COL32(100, 202, 255, 255), IM_COL32(255, 201, 97, 255),
-                            IM_COL32(255, 243, 210, 255)};
-    // Give each visible color the same label column and the same gap after its total.
-    std::array<std::string, 5> status;
-    int count = 0;
+void goal_counts(const Puzzle& p, const IsometricView& view, float countSize) {
+    constexpr ImU32 red = IM_COL32(255, 131, 117, 255), green = IM_COL32(108, 235, 194, 255),
+                    blue = IM_COL32(100, 202, 255, 255), yellow = IM_COL32(255, 201, 97, 255),
+                    plain = IM_COL32(255, 243, 210, 255);
+    const bool gems = p.info.gem_goal();
+    std::array<GoalGroup, 5> groups{};
+    usize count = 0;
+    if (gems) {
+        const ImU32 colors[] = {yellow, blue, green, plain};
+        const int frame = gem_frame();
+        for (usize i = 0; i < gem_types.size(); ++i) {
+            const auto& gem = gem_types[i];
+            groups[count++] = {gem.name, gem.sprite() + frame, colors[i], p.gems[i].collected,
+                               p.gems[i].total, {}};
+        }
+    } else {
+        const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
+        const ImU32 colors[] = {red, green, blue, yellow, plain};
+        const int first = El::MOVABLE_CRATE_RED().stacked_tiles[0];
+        for (usize i = 0; i < p.colors.size(); ++i) {
+            const auto& c = p.colors[i];
+            if (!c.targets && !c.gates)
+                continue;
+            auto& group = groups[count++];
+            group = {names[i], first + int(i), colors[i], c.matched, c.targets, {}};
+            group.status = !c.gates            ? "No gate"
+                           : c.gates == c.open ? "Gate open"
+                           : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
+                                               : "Closed";
+        }
+    }
+
+    if (!count)
+        return;
+
+    // Reserve identical icon, label and count columns, even for narrow animation frames.
+    constexpr float labelSize = 17, gateSize = 14, iconColumn = 46;
     float labelWidth = 0, gateWidth = 0;
-    for (int i = 0; i < 5; ++i) {
-        const auto& c = p.colors[i];
-        if (!c.targets && !c.gates)
-            continue;
-        ++count;
-        status[i] = !c.gates            ? "No gate"
-                    : c.gates == c.open ? "Gate open"
-                    : c.open            ? std::to_string(c.open) + "/" + std::to_string(c.gates) + " open"
-                                        : "Closed";
-        labelWidth = std::max(labelWidth, text_width(names[i], labelSize));
-        gateWidth = std::max(gateWidth, text_width(status[i].c_str(), gateSize));
+    for (usize i = 0; i < count; ++i) {
+        labelWidth = std::max(labelWidth, text_width(groups[i].label, labelSize));
+        gateWidth = std::max(gateWidth, text_width(groups[i].status.c_str(), gateSize));
     }
     const float countOffset = labelWidth + 6 + countSide;
-    const float groupWidth = std::max(countOffset + countSide, gateWidth);
-    const float step = std::min(groupWidth + 32, floorf((w - 228) / std::max(1, count)));
-    float x = 110;
-    for (int i = 0; i < 5; ++i) {
-        if (status[i].empty())
-            continue;
-        const auto& c = p.colors[i];
-        text(x, h - 54, names[i], colors[i], labelSize);
-        draw_count(x + countOffset, h - 45, c.matched, c.targets, colors[i], colors[i], countSize);
-        text(x, h - 28, status[i], skin.muted, gateSize);
-        x += step;
+    const float groupWidth = iconColumn + std::max(countOffset + countSide, gateWidth);
+    const float step = std::min(groupWidth + 32, floorf((width() - 228) / count));
+    const float scale = std::clamp((step - 6) / groupWidth, 0.5f, 1.f);
+    const float y = height() - 32;
+    const auto& atlas = view.atlas_ref(gems ? Gem::atlas : 0);
+    auto* draw = ui::GetWindowDrawList();
+    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
+    for (usize i = 0; i < count; ++i) {
+        const auto& group = groups[i];
+        const float x = 110 + i * step;
+        const float labelX = x + iconColumn * scale;
+        const float lineY = gems ? y : y - 13;
+        ui_sprite(atlas, group.sprite, x + 18 * scale, y, roundf((gems ? 48 : 36) * scale));
+        text(labelX, lineY - labelSize * scale / 2, group.label, group.color, labelSize * scale);
+        draw_count(roundf(labelX + countOffset * scale), lineY, group.current, group.total,
+                   group.color, group.color, countSize * scale, roundf(countSide * scale));
+        if (!gems)
+            text(labelX, y + 4, group.status, skin.muted, gateSize * scale);
     }
+    draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
 }
 
 } // namespace
@@ -392,10 +409,7 @@ Command GameUI::hud(const Puzzle& p) {
     const float countSize = std::min(17.f, 44.f / std::to_string(p.targets()).size());
     centered(50, h - 57, p.info.gem_goal() ? "Gems" : "Targets", skin.cream, 17);
     draw_count(50, h - 21, p.progress(), p.targets(), skin.cream, skin.gold, countSize);
-    if (p.info.gem_goal())
-        gem_counts(p, view.atlas_ref(Gem::atlas), countSize);
-    else
-        crate_counts(p, countSize);
+    goal_counts(p, view, countSize);
     if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36) || IsKeyPressed(KEY_H))
         hint = !hint;
     if (hint) {
