@@ -163,7 +163,7 @@ void StaticTileCache::rebuild(const World &world, const IsometricView &iso, cons
             // which occupy a level without drawing — or later elevated tiers
             // render one level too low (e.g. a tall box: base + SKIP + tip).
             for (int i = 0; i < 8 && elem.stacked_tiles[i] != WorldElement::END; ++i) {
-                const bool elevated = !(elem.is_walkable(i) || elem.is_player(i) || elem.is_walkable_movable_stack());
+                const bool elevated = !(elem.is_walkable(i) || elem.is_player(i) || elem.has_floor_overlay());
                 if (elem.stacked_tiles[i] != WorldElement::SKIP) {
                     float gx = (float)x - (elevated ? up_count : 0.0f);
                     float gy = (float)y - (elevated ? up_count : 0.0f);

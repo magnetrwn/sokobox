@@ -35,7 +35,7 @@ void ActionManager::step(bool running) {
             // Only the crate travels. Both underlying tiles stay visible.
             WorldElement crate = floor;
             if (floor.is_walkable_movable_stack())
-                crate.pop_front();
+                crate.erase_layer(0);
             floor.pop_end();
             world.set(x, y, floor);
             destination.push_end(crate);

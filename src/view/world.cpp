@@ -8,7 +8,7 @@ constexpr static auto SKIP = WorldElement::SKIP;
 void World::draw_tile_stack(const WorldElement& elem, f32_2 position) const {
     f32 up_count = 0.0f;
     for (i64 i = 0; i < elem.stacked_tiles.size() and elem.stacked_tiles[i] != END; ++i) {
-        const bool elevated = !(elem.is_walkable(i) or elem.is_player(i) or elem.is_walkable_movable_stack());
+        const bool elevated = !(elem.is_walkable(i) or elem.is_player(i) or elem.has_floor_overlay());
         if (elem.stacked_tiles[i] != SKIP)
             iso.draw_tile(
                 elem.tileset[i],
@@ -231,6 +231,8 @@ void World::validate_sprites() const {
                 throw std::runtime_error("Unterminated tile stack");
             if (tile == WorldElement::SKIP)
                 continue;
+            if (cell.gem_kind(j) >= 0 && !cell.is_pickup())
+                throw std::runtime_error("Pickups require empty ground or a single shadow");
             const auto atlas = cell.tileset[j];
             if (atlas >= iso.atlas_count() || cell.is_player(j) ||
                 tile + std::max<int>(1, cell.animation_steps[j]) > iso.atlas_ref(atlas).count())

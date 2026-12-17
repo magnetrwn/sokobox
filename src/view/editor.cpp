@@ -189,12 +189,13 @@ bool Editor::stack(usize x, usize y, int tile, bool startStroke) {
         WorldElement next = brush_cell(tile);
         if (!cell.empty()) {
             const int base = cell.stacked_tiles[0];
-            if (cell.is_pickup() || next.is_pickup()) {
-                status = "Pickups need a tile of their own.";
+            const bool onShadow = depth == 1 && cell.has_shadow() && next.is_pickup();
+            if (cell.is_pickup() || (next.is_pickup() && !onShadow)) {
+                status = "Place one pickup on empty ground or a single shadow.";
                 return false;
             }
             const bool special = cell.tileset[0] == 0 && base >= 40 && base < 55;
-            if (special && !(cell.is_walkable() && next.is_movable())) {
+            if (special && !onShadow && !(cell.is_walkable() && next.is_movable())) {
                 status = "Only one crate fits on a shadow or open gate.";
                 return false;
             }
@@ -271,8 +272,7 @@ void Editor::save(const std::string& root) {
         bool target = false;
         for (usize i = 0; i < world.size(); ++i) {
             const auto& c = world.data()[i];
-            const bool shadow = c.tileset[0] == 0 && c.stacked_tiles[0] >= 40 && c.stacked_tiles[0] < 45;
-            if (l.gem_goal() ? c.is_pickup() : shadow) {
+            if (l.gem_goal() ? c.is_pickup() : c.has_shadow()) {
                 target = true;
                 break;
             }

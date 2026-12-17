@@ -21,8 +21,12 @@ the editor's level settings. A set can contain both types.
 
 - `box` requires a matching crate on every shadow.
 - `gem` requires the player to pick up every coin, blue gem, green gem and
-  star. Each pickup occupies its own tile and blocks crates until collected.
+  star. Pickups block crates until collected.
   Shadows still control gates, but have no bearing on the score.
+
+Shift-click a pickup onto a bare box shadow to place both at ground level.
+The player can collect the pickup, leaving the shadow ready for a crate.
+This works with either goal type.
 
 The four pickups use rows 0, 6, 7 and 8 of `a_items` respectively. The board
 stores atlas 1, the first sprite of the row (0, 48, 56 or 64) and eight frames.

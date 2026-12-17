@@ -16,9 +16,7 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
     world.validate_sprites();
     for (usize i = 0; i < world.size(); ++i) {
         const auto& cell = world.data()[i];
-        if (int kind = cell.gem_kind(); kind >= 0) {
-            if (!cell.is_pickup())
-                throw std::runtime_error("Invalid stack on a pickup");
+        if (int kind = cell.gem_kind(cell.pickup_layer()); kind >= 0) {
             ++gems[kind].total;
             ++pickups.total;
         }
@@ -26,9 +24,9 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
             continue;
         int tile = cell.stacked_tiles[0];
         if (tile >= 40 && tile < 55 && cell.stacked_tiles[1] != WorldElement::END &&
-            !cell.is_walkable_movable_stack())
+            !cell.has_floor_overlay())
             throw std::runtime_error("Invalid stack on a shadow or gate");
-        if (tile >= 40 && tile < 45) {
+        if (cell.has_shadow()) {
             shadows.push_back(i);
             ++colors[tile - 40].targets;
         } else if (tile >= 45 && tile < 55) {
@@ -87,10 +85,11 @@ void Puzzle::update_gates(bool animate) {
 void Puzzle::update_goal() {
     const auto x = player.get_x(), y = player.get_y();
     auto cell = world.get(x, y);
-    if (int kind = cell.gem_kind(); kind >= 0) {
+    const usize layer = cell.pickup_layer();
+    if (int kind = cell.gem_kind(layer); kind >= 0) {
         ++gems[kind].collected;
         ++pickups.collected;
-        cell.pop_front();
+        cell.erase_layer(layer);
         world.set(x, y, cell);
     }
     solved = progress() == targets() && !world.is_tile_moving();

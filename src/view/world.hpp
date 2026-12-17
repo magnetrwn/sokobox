@@ -115,9 +115,21 @@ struct WorldElement {
         return -1;
     }
 
+    bool has_shadow() const {
+        return tileset[0] == 0 && stacked_tiles[0] >= 40 && stacked_tiles[0] < 45;
+    }
+
+    // A shadow shares its ground plane with the pickup or crate above it.
+    usize pickup_layer() const { return has_shadow() ? 1 : 0; }
+
+    bool has_floor_overlay() const {
+        return is_walkable_movable_stack() || (has_shadow() && is_pickup());
+    }
+
     // Pickups block crates. Only a player can enter and consume one.
     bool is_pickup() const {
-        return gem_kind() >= 0 && stacked_tiles[1] == END;
+        const usize layer = pickup_layer();
+        return gem_kind(layer) >= 0 && stacked_tiles[layer + 1] == END;
     }
 
     bool player_can_enter() const {
@@ -159,19 +171,15 @@ struct WorldElement {
         anim_step[0] = 0;
     }
 
-    void pop_front() {
-        bool found_end = false;
-
-        for (i64 i = 0; i < stacked_tiles.size() - 1; ++i) {
-            stacked_tiles[i] = stacked_tiles[i+1];
-            tileset[i] = tileset[i+1];
-            animation_steps[i] = animation_steps[i+1];
-            anim_step[i] = anim_step[i+1];
-            found_end = found_end or stacked_tiles[i] == END;
+    void erase_layer(usize layer) {
+        for (usize i = layer; i + 1 < stacked_tiles.size(); ++i) {
+            stacked_tiles[i] = stacked_tiles[i + 1];
+            tileset[i] = tileset[i + 1];
+            animation_steps[i] = animation_steps[i + 1];
+            anim_step[i] = anim_step[i + 1];
+            if (stacked_tiles[i] == END)
+                break;
         }
-
-        if (!found_end)
-            stacked_tiles[0] = END;
     }
 
     static constexpr usize MAX_TILES = std::tuple_size<u8_8>::value - 1; // Reserve END.

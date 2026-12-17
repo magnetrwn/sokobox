@@ -245,14 +245,14 @@ void Editor::preview() {
                         break;
                     if (tile != WorldElement::SKIP && cell.tileset[i] < iso.atlas_count()) {
                         float scale = diamond ? 1.f : 0.88f;
-                        if (!diamond && i && cell.is_walkable_movable_stack())
+                        if (!diamond && i && cell.has_floor_overlay())
                             scale = 0.58f;
                         if (cell.gem_kind(i) >= 0)
                             tile += gem_frame();
                         const float lift = diamond ? IsometricView::sprite_lift(cell.tileset[i], size) : 0.f;
                         ui_sprite(iso.atlas_ref(cell.tileset[i]), tile, p.x, p.y - rise - lift, roundf(size * scale));
                     }
-                    if (diamond && !cell.is_walkable_movable_stack())
+                    if (diamond && !cell.has_floor_overlay())
                         rise += size * 0.5f;
                 }
                 if (!diamond && size >= 32 && cell.stack_size() > 1) {

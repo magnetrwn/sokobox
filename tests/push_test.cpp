@@ -143,7 +143,7 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
     }
     check(rejected, "Shadow alone enabled a gem level");
     editor.paint(5, 3, first_gem_brush + 3);
-    check(!editor.stack(5, 3, 35) && !editor.stack(0, 0, first_gem_brush), "Pickup stacking accepted");
+    check(!editor.stack(5, 3, 35), "Crate stacked on pickup");
     Puzzle preview(editor.level(), iso, merged, &editor.board());
     move(preview, KEY_D);
     check(preview.solved && !preview.matched && editor.board().get(5, 3).is_pickup(),
@@ -161,6 +161,35 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
         move(blocked, key);
     check(blocked.world.get(6, 3).is_movable() && blocked.progress() == 1,
           "Collected gem kept blocking the crate");
+
+    // The same route must work when the gem covers a gate-controlling shadow.
+    editor.paint(0, 0, 45);
+    editor.paint(6, 3, 40);
+    check(editor.stack(6, 3, first_gem_brush + 1) && !editor.stack(6, 3, first_gem_brush) &&
+              !editor.stack(6, 3, 35) && !editor.stack(0, 0, first_gem_brush),
+          "Only one pickup may share a shadow");
+    for (const char* type : {"box", "gem"}) {
+        editor.level().type = type;
+        Puzzle game(editor.level(), iso, merged, &editor.board());
+        direction = KEY_D;
+        game.input();
+        check(!game.moves && !game.colors[0].active() && game.gems[1].total == 1,
+              "Covered shadow accepted a push or lost its pickup");
+        for (int key : {KEY_W, KEY_D, KEY_D, KEY_S})
+            move(game, key);
+        const auto cell = game.world.get(6, 3);
+        check(cell.has_shadow() && cell.is_player(1) && cell.stack_size() == 2 &&
+                  game.gems[1].collected == 1 && !game.solved && !game.matched,
+              "Collecting the gem changed its shadow or completed the wrong goal");
+        move(game, KEY_W);
+        check(game.world.get(6, 3).is_walkable(), "Shadow did not clear after departure");
+        for (int key : {KEY_A, KEY_A, KEY_S, KEY_D})
+            move(game, key);
+        check(game.matched == 1 && game.colors[0].open && game.solved != game.info.gem_goal(),
+              "Exposed shadow did not accept its crate and activate the gate");
+    }
+    check(editor.stack(6, 3, -1) && editor.board().get(6, 3).has_shadow() &&
+              editor.board().get(6, 3).is_walkable(), "Unstacking removed the shadow");
     direction = KEY_S;
 }
 
@@ -293,6 +322,17 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     library.scan(root);
     check(library.sets[0].levels.size() == 1 && library.sets[0].levels[0].width == 5,
           "Removing a level broke level IDs");
+    loaded.level().type = "gem";
+    loaded.paint(2, 1, 42);
+    check(loaded.stack(2, 1, first_gem_brush), "Could not place a coin on a shadow");
+    loaded.save(root);
+    library.scan(root);
+    const auto& covered = library.sets.at(0).levels.at(0);
+    check(covered.gem_goal() && covered.playable(), "Covered pickup saved as a draft");
+    Puzzle coin(covered, iso, merged);
+    move(coin, KEY_D);
+    check(coin.solved && coin.world.get(2, 1).has_shadow(), "Saved pickup lost its shadow");
+
     loaded.open(LevelSet::read("levels/test_demo_levels"));
     loaded.save(root);
     library.scan(root);
@@ -564,14 +604,24 @@ static void test_pushes(float size, const char* root) {
         UnloadImage(expected);
         UnloadImage(actual);
         compare(standing, target);
-        standing.set(1, 1, El(1, 48, 8));
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 24; ++i) {
+            if (i == 0)
+                standing.set(1, 1, El(1, 48, 8));
+            if (i == 8) {
+                WorldElement covered = El::MOVABLE_CRATE_SHADOW_RED();
+                covered.push_end(El(1, 48, 8));
+                standing.set(1, 1, covered);
+            }
+            if (i == 16)
+                standing.toggle_batch_statics();
             // The merged RGBA8 copy and native RGB5A1 sampler can round a channel
             // differently by one unit. Check each pose and its exact lifted position.
             Image cached = render(standing, target);
             BeginTextureMode(target);
             ClearBackground(BLACK);
-            animated.draw(48 + i, f32_2{312 - size / 2, 64}, size / 32, size / 32);
+            if (i >= 8)
+                graphics.draw(40, f32_2{312 - size / 2, 64 + size / 4}, size / 18, size / 18);
+            animated.draw(48 + i % 8, f32_2{312 - size / 2, 64}, size / 32, size / 32);
             EndTextureMode();
             Image pose = LoadImageFromTexture(target.texture);
             const auto* pixels = static_cast<const u8*>(cached.data);
