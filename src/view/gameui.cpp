@@ -301,6 +301,14 @@ Command GameUI::home() {
     int scale = std::max(1, std::min(16, int(std::min(width() / 50, height() / 64))));
     scene.draw(width(), height(), ui::GetIO().DeltaTime);
     logo(cx, cy - 24 * scale, scale);
+    const char* subtitle = "Isometric sokoban-like by magnetrwn.";
+    const float subtitleY = cy - 14 * scale;
+    const float fontSize = std::clamp(2.f * scale, 16.f, 22.f);
+    // Keep the subtitle legible when the player passes behind it.
+    for (int dy : {-1, 1})
+        for (int dx : {-1, 1})
+            centered(cx + dx, subtitleY + dy, subtitle, skin.ink, fontSize);
+    centered(cx, subtitleY, subtitle, skin.cream, fontSize);
     float y = cy + 5 * scale;
     if (button("New Game", cx - 228, y, 218, 54, true))
         return Command::Browse;
