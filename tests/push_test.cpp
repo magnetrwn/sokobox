@@ -49,7 +49,7 @@ static void move(Puzzle& game, int key) {
 
 static void test_levels(IsometricView& iso, MergedTexture& merged) {
     const auto set = LevelSet::read("levels/test_demo_levels");
-    check(set.levels.size() == 4 && set.levels[1].timeout == 120, "Missing starter levels");
+    check(set.levels.size() == 5 && set.levels[1].timeout == 120, "Missing starter levels");
     Puzzle first(set.levels[0], iso, merged);
     check(first.world.get(4, 3).stacked_tiles[0] == 45, "Red gate should start raised");
     move(first, KEY_S);
@@ -337,8 +337,8 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     loaded.save(root);
     library.scan(root);
     check(library.sets.size() == 2, "Imported set should be saved separately");
-    const auto& copy = library.sets[library.sets[0].levels.size() == 4 ? 0 : 1];
-    check(copy.levels.size() == 4 && copy.levels[2].gem_goal() && copy.levels[2].playable(),
+    const auto& copy = library.sets[library.sets[0].levels.size() == 5 ? 0 : 1];
+    check(copy.levels.size() == 5 && copy.levels[2].gem_goal() && copy.levels[2].playable(),
           "Saving a mixed set lost its gem goal");
     Puzzle saved(copy.levels[2], iso, merged);
     check(saved.targets() == 6 && saved.gems[1].total == 1, "Gem board did not round-trip");
