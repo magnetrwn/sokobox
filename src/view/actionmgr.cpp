@@ -5,16 +5,18 @@ constexpr static i64 DIR_OFFSETS[4][2] = {
     { 0, -1 }, { 1, 0 }, { -1, 0 }, { 0, 1 }
 };
 
-constexpr static KeyboardKey DIR_KEYS[4] = {
-    KEY_W, KEY_D, KEY_A, KEY_S
-};
+// Projected directions in DIR_OFFSETS order: upper right, lower right,
+// upper left, lower left.
+constexpr static KeyboardKey WASD_KEYS[] = {KEY_W, KEY_D, KEY_A, KEY_S};
+constexpr static KeyboardKey WQAS_KEYS[] = {KEY_W, KEY_S, KEY_Q, KEY_A};
 
 void ActionManager::step(bool running) {
     if (world.is_player_moving())
         return;
 
+    const auto& keys = layout == MovementLayout::WQAS ? WQAS_KEYS : WASD_KEYS;
     for (usize i = 0; i < 4; ++i) {
-        if (!IsKeyDown(DIR_KEYS[i]))
+        if (!IsKeyDown(keys[i]))
             continue;
 
         const i64 dx = DIR_OFFSETS[i][0], dy = DIR_OFFSETS[i][1];

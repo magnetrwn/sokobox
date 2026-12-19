@@ -78,7 +78,7 @@ The workflow checks out the selected tag and publishes its ZIPs directly. It fai
 
 Each level of this game has a set goal of either collecting all the objects required, or placing all boxes in the correct shadow area spots on the map.
 
-The player can move along the xy plane provided by the isometric view using the `WASD` keys, run with `LSHIFT`, or move boxes and pick up objects by running into them, if not blocked.
+Choose **WASD** (default) or **WQAS** in **Options**. With WQAS, **Q** and **W** move diagonally up-left and up-right, and **A** and **S** move down-left and down-right. Hold **Shift** to run. Walk into a crate to push it or onto an item to pick it up.
 
 Picked-up items appear in the top bar. Hold **Ctrl** to highlight the first available item, cycle with **A** or **D**, and release **Ctrl** to use one. To cancel, select the **X** on the left before releasing **Ctrl**. The green Nitro Potion sinks nearby blocks in all eight directions.
 

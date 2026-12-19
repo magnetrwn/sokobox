@@ -96,6 +96,33 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
     direction = KEY_S;
 }
 
+static void test_movement_layouts(IsometricView& iso, MergedTexture& merged) {
+    Editor editor(iso, merged);
+    editor.paint(0, 0, 40);
+    Puzzle game(editor.level(), iso, merged, &editor.board());
+    auto step = [&](int key, usize x, usize y) {
+        move(game, key);
+        check(game.player.get_x() == x && game.player.get_y() == y, "Incorrect movement layout");
+    };
+    direction = KEY_Q;
+    game.input();
+    check(!game.moves, "Q moved the player under default WASD");
+    step(KEY_A, 3, 3);
+    step(KEY_W, 3, 2);
+    step(KEY_D, 4, 2);
+    step(KEY_S, 4, 3);
+
+    game.player.layout = MovementLayout::WQAS;
+    direction = KEY_D;
+    game.input();
+    check(game.moves == 4, "D moved the player under WQAS");
+    step(KEY_Q, 3, 3);
+    step(KEY_W, 3, 2);
+    step(KEY_S, 4, 2);
+    step(KEY_A, 4, 3);
+    direction = KEY_S;
+}
+
 static void test_items(IsometricView& iso, MergedTexture& merged) {
     const std::array<usize, 5> counts{0, 3, 0, 1, 2};
     check(next_item(counts, no_selection, 1) == 1 && next_item(counts, 1, 1) == 3 &&
@@ -816,6 +843,7 @@ static void test_pushes(float size, const char* root) {
     auto merged = MergedTexture::build({&graphics, &animated, &items, &player});
     if (size == 128) {
         test_levels(iso, merged);
+        test_movement_layouts(iso, merged);
         test_items(iso, merged);
         test_gems(iso, merged);
         test_opposite_gates(iso, merged);

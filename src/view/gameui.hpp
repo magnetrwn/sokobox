@@ -19,6 +19,7 @@ class GameUI {
     explicit GameUI(const IsometricView& iso, Editor& editor);
     ~GameUI();
     Screen screen = Screen::Main;
+    MovementLayout layout = MovementLayout::WASD;
     bool testing = false;
     bool follow = true, stats = false, hint = false;
     usize setIndex = 0, levelIndex = 0;

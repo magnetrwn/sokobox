@@ -5,6 +5,8 @@
 #include "typedef.hpp"
 #include "world.hpp"
 
+enum class MovementLayout { WASD, WQAS };
+
 class ActionManager {
 private:
     const usize STEPS;
@@ -14,6 +16,8 @@ private:
     usize pl_x, pl_y;
 
 public:
+    MovementLayout layout = MovementLayout::WASD;
+
     ActionManager(World& world) 
         : STEPS(util::cfg_f32("Settings.Timing", "ACTION_STEPS")),
           INV_STEPS(1.0f / static_cast<f32>(STEPS)),

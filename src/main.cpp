@@ -194,6 +194,7 @@ struct Game {
                 if (ui.testing)
                     info.valid = true;
                 puzzle.reset(new Puzzle(info, isometric, merged, ui.testing ? &editor.board() : nullptr));
+                puzzle->player.layout = ui.layout;
                 float next = std::min(1.f, fit_scale(info, TILES_SCALE));
                 if (next < 0.65f)
                     next = 1;

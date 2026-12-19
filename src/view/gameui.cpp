@@ -311,6 +311,8 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     style.WindowBorderSize = 0;
     style.WindowPadding = {0, 0};
     theme::apply(theme::load());
+    if (util::cfg_string("Settings.Controls", "MOVEMENT", "WASD") == "WQAS")
+        layout = MovementLayout::WQAS;
 #ifdef __EMSCRIPTEN__
     // Give small strokes extra coverage when the canvas fits a narrow viewport.
     ImFontConfig font;
@@ -370,15 +372,24 @@ Command GameUI::home() {
 
 Command GameUI::options() {
     float x = width() / 2, y = height() / 2;
-    centered(x, y - 232, "Options", skin.gold, 32);
-    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 178, 320, 50))
+    centered(x, y - 254, "Options", skin.gold, 32);
+    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 204, 320, 44))
         follow = !follow;
-    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 110, 320, 50))
+    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 144, 320, 44))
         stats = !stats;
-    rect(x - 172, y - 45, 344, 142, skin.panel);
+    text(x - 160, y - 74, "Move", skin.cream);
+    auto layout_button = [&](MovementLayout option, const char* name, float left) {
+        if (button(name, left, y - 84, 112, 38, layout == option) && layout != option) {
+            layout = option;
+            saveFailed = !util::save_settings("Settings.Controls", {{"MOVEMENT", name}});
+        }
+    };
+    layout_button(MovementLayout::WASD, "WASD", x - 80);
+    layout_button(MovementLayout::WQAS, "WQAS", x + 48);
+    rect(x - 172, y - 31, 344, 142, skin.panel);
     auto colors = skin.settings;
-    hue_slider("Base hue", x - 160, y - 10, colors.base.hue, theme::defaultBase.hue);
-    hue_slider("Contrast hue", x - 160, y + 58, colors.contrast.hue, theme::defaultContrast.hue);
+    hue_slider("Base hue", x - 160, y + 4, colors.base.hue, theme::defaultBase.hue);
+    hue_slider("Contrast hue", x - 160, y + 72, colors.contrast.hue, theme::defaultContrast.hue);
     if (colors.base.hue != skin.settings.base.hue || colors.contrast.hue != skin.settings.contrast.hue) {
         theme::apply(colors);
         huesChanged = true;
@@ -388,10 +399,10 @@ Command GameUI::options() {
         huesChanged = false;
     }
     if (saveFailed)
-        centered(x, y + 230, "Could not save hues to sokobox.ini", skin.gold);
-    centered(x, y + 104, "WASD   Move     /     Shift   Run     /     R   Restart", skin.cream);
-    centered(x, y + 131, "Drag   Pan     /     Wheel   Zoom     /     Right click   Center", skin.muted);
-    return button("Back", x - 100, y + 171, 200, 44, true) ? Command::Home : Command::None;
+        centered(x, y + 244, "Could not save settings to sokobox.ini", skin.gold);
+    centered(x, y + 120, "Shift   Run     /     R   Restart     /     Z   Undo", skin.cream);
+    centered(x, y + 147, "Drag   Pan     /     Wheel   Zoom     /     Right click   Center", skin.muted);
+    return button("Back", x - 100, y + 187, 200, 44, true) ? Command::Home : Command::None;
 }
 
 Command GameUI::levels(const LevelLibrary& library) {
