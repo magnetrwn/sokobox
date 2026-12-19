@@ -8,6 +8,10 @@ usage() {
 }
 (( $# <= 1 )) || usage
 
+# Capture one Unix timestamp before package() sets the reproducible linker timestamp.
+SOKOBOX_BUILD_TIMESTAMP=$(date +%s)
+export SOKOBOX_BUILD_TIMESTAMP
+
 build() {
     local target=$1 dir=$2
     local flags=() configure=(cmake)
@@ -53,7 +57,8 @@ package() (
         export TZ=UTC LC_ALL=C
         find . -type f -exec touch -d "@$SOURCE_DATE_EPOCH" {} +
         find . -type f | sort | zip -q -9 -X "../$archive" -@
-        zip -q -z "../$archive" <<<"inputs-sha256=$inputs"
+        printf 'build-timestamp=%s\nbuild-tag=%s\ninputs-sha256=%s\n' \
+            "$SOKOBOX_BUILD_TIMESTAMP" "${SOKOBOX_BUILD_TAG:-}" "$inputs" | zip -q -z "../$archive"
     )
     mv "$stage/$archive" "dist/$archive"
     echo "Created dist/$archive"

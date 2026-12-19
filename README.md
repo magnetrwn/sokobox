@@ -60,14 +60,16 @@ In **Settings → Pages → Build and deployment**, select **GitHub Actions** as
 
 Release ZIPs are tracked in `dist/`. Before tagging, run these commands on a Linux amd64 host with a compatible MinGW-w64 toolchain and the Emscripten SDK active.
 
+The main menu shows the build start time as a Unix timestamp in seconds, for example `Build: 1797685988`. The build script captures it once for all platforms. To include a planned tag, set `SOKOBOX_BUILD_TAG` for the build command only. For example, replace `v0.2.1` below with the tag you plan to create.
+
 ```sh
-./build.sh all
+SOKOBOX_BUILD_TAG=v0.2.1 ./build.sh all
 ./tests/check_dist.sh
 ./tests/run_push_test.sh
 git add dist/
 ```
 
-Commit all three ZIPs with the source they were built from, then push the commit and a new tag such as `v0.1.2`. For a manual release, open **Actions → Release Sokobox → Run workflow** and enter an existing tag that contains the release ZIPs.
+Commit all three ZIPs with their source, then create and push the same tag on that commit. The workflow rejects mismatched build timestamps or tags across platforms and checks any embedded tag against the release tag. Plain `./build.sh all` produces timestamp-only builds that can be tagged later. For a manual release, open **Actions → Release Sokobox → Run workflow** and enter an existing tag that contains the release ZIPs.
 
 The workflow checks out the selected tag and publishes its ZIPs directly. It fails on missing or corrupt archives and warns if the build input fingerprint in a ZIP comment differs from the tagged files. A rerun replaces the matching assets on an existing release and keeps its notes. No compiler is needed on the runner.
 

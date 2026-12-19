@@ -49,7 +49,19 @@ jobs:
               exit 1
             fi
             unzip -tqq "$archive"
-            if [[ "$(unzip -z "$archive" | tail -n 1)" != "inputs-sha256=$inputs" ]]; then
+            metadata=$(unzip -z "$archive")
+            stamp=$(sed -n '/^build-/p' <<<"$metadata")
+            build_tag=$(sed -n 's/^build-tag=//p' <<<"$metadata")
+            if [[ -n "$build_tag" && "$build_tag" != "$TAG" ]]; then
+              echo "::error::$archive was built for a different tag. Rebuild with SOKOBOX_BUILD_TAG set to the release tag."
+              exit 1
+            fi
+            if [[ "$stamp" != "${first_stamp-$stamp}" ]]; then
+              echo "::error::Build timestamps or tags differ across platforms. Run ./build.sh all together."
+              exit 1
+            fi
+            first_stamp=$stamp
+            if [[ "$(tail -n 1 <<<"$metadata")" != "inputs-sha256=$inputs" ]]; then
               echo "::warning::$archive may be stale. Check that it was built from the tagged source."
             fi
           done

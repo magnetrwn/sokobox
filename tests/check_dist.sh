@@ -30,3 +30,13 @@ for file in index.html style.css browser.js; do
     cmp "web/$file" "$work/web/$file"
 done
 printf '\0asm\1\0\0\0' | cmp -n 8 - "$work/web/sokobox.wasm"
+
+# Validate the actual menu string in all three executables against the same stamp.
+metadata=$(unzip -z dist/sokobox-amd64-linux.zip)
+timestamp=$(sed -n 's/^build-timestamp=//p' <<<"$metadata")
+tag=$(sed -n 's/^build-tag=//p' <<<"$metadata")
+[[ "$timestamp" =~ ^[0-9]{10,}$ ]]
+label="Build: $timestamp${tag:+ ($tag)}"
+for binary in "$work/linux/sokobox" "$exe" "$work/web/sokobox.wasm"; do
+    grep -aFq "$label" "$binary" || { echo "Missing '$label' in $binary" >&2; exit 1; }
+done

@@ -1,5 +1,6 @@
 #include "theme.hpp"
 #include "gameui.hpp"
+#include "build_label.hpp"
 #include <imgui.h>
 #include <backends/imgui_impl_opengl3.h>
 #include <cstdio>
@@ -303,14 +304,22 @@ Command GameUI::home() {
     int scale = std::max(1, std::min(16, int(std::min(width() / 50, height() / 64))));
     scene.draw(width(), height(), ui::GetIO().DeltaTime);
     logo(cx, cy - 24 * scale, scale);
-    const char* subtitle = "Isometric sokoban-like by magnetrwn.";
-    const float subtitleY = cy - 14 * scale;
     const float fontSize = std::clamp(2.f * scale, 16.f, 22.f);
-    // Keep the subtitle legible when the player passes behind it.
-    for (int dy : {-1, 1})
-        for (int dx : {-1, 1})
-            centered(cx + dx, subtitleY + dy, subtitle, skin.ink, fontSize);
-    centered(cx, subtitleY, subtitle, skin.cream, fontSize);
+    // Keep both captions legible as sprites move behind them.
+    ui::PushFont(nullptr, fontSize);
+    const auto caption = [](float x, float y, const char* value) {
+        auto* draw = ui::GetWindowDrawList();
+        x = roundf(x);
+        y = roundf(y);
+        for (int dy : {-1, 1})
+            for (int dx : {-1, 1})
+                draw->AddText({x + dx, y + dy}, skin.ink, value);
+        draw->AddText({x, y}, skin.cream, value);
+    };
+    constexpr auto subtitle = "Isometric sokoban-like by magnetrwn.";
+    caption(cx - ui::CalcTextSize(subtitle).x / 2, cy - 14 * scale, subtitle);
+    caption(16, height() - fontSize - 16, build_label);
+    ui::PopFont();
     float y = cy + 5 * scale;
     if (button("New Game", cx - 228, y, 218, 54, true))
         return Command::Browse;
