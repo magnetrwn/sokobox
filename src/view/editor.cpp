@@ -128,8 +128,11 @@ void Editor::resize(usize width, usize height) {
 }
 
 static WorldElement brush_cell(int tile) {
-    if (gem_brush(tile))
-        return El(Gem::atlas, gem_types[tile - first_gem_brush].sprite(), Gem::frames);
+    if (gem_brush(tile)) {
+        WorldElement item = El(Gem::atlas, gem_types[tile - first_gem_brush].sprite(), Gem::frames);
+        item.randomize_item_frames();
+        return item;
+    }
     return El(0, tile);
 }
 
@@ -222,6 +225,8 @@ void Editor::open(const LevelSet& source) {
         if (world->width() != l.width || world->height() != l.height)
             throw std::runtime_error("Board dimensions disagree with levelset.ini");
         world->validate_sprites();
+        for (usize i = 0; i < world->size(); ++i)
+            world->data()[i].randomize_item_frames();
         loaded.push_back(std::move(world));
     }
     if (loaded.empty())

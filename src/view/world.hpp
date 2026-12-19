@@ -107,6 +107,15 @@ struct WorldElement {
         ));
     }
 
+    // Animation phases are visual only and aren't serialized with the level.
+    void randomize_item_frames() {
+        for (usize i = 0; i < stacked_tiles.size() && stacked_tiles[i] != END; ++i) {
+            const int frames = animation_steps[i];
+            if (tileset[i] == IsometricView::ANIMATED_ITEMS_ATLAS && stacked_tiles[i] != SKIP && frames > 1)
+                anim_step[i] = GetRandomValue(0, frames - 1);
+        }
+    }
+
     int gem_kind(usize idx = 0) const {
         if (tileset[idx] == Gem::atlas && animation_steps[idx] == Gem::frames)
             for (usize i = 0; i < gem_types.size(); ++i)
@@ -197,7 +206,7 @@ struct WorldElement {
                 stacked_tiles[i] = other.stacked_tiles[0];
                 tileset[i] = other.tileset[0];
                 animation_steps[i] = other.animation_steps[0];
-                anim_step[i] = 0;
+                anim_step[i] = other.anim_step[0];
                 stacked_tiles[i+1] = END;
                 return;
             }

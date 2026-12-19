@@ -15,7 +15,8 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
         throw std::runtime_error("Board dimensions disagree with levelset.ini");
     world.validate_sprites();
     for (usize i = 0; i < world.size(); ++i) {
-        const auto& cell = world.data()[i];
+        auto& cell = world.data()[i];
+        cell.randomize_item_frames();
         if (int kind = cell.gem_kind(cell.pickup_layer()); kind >= 0) {
             ++gems[kind].total;
             ++pickups.total;

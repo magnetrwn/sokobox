@@ -94,6 +94,7 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
 static void test_gems(IsometricView& iso, MergedTexture& merged) {
     auto set = LevelSet::read("levels/test_demo_levels");
     const auto intermediate = LevelSet::read("levels/intermediate");
+    SetRandomSeed(42);
     Puzzle lockpicking(intermediate.levels.at(1), iso, merged);
     check(lockpicking.info.timeout == 480 && !lockpicking.info.hint.empty(),
           "Missing Lockpicking timer or hint");
@@ -101,27 +102,56 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
               lockpicking.gems[0].total == 14,
           "Missing Lockpicking coins");
 
+    std::array<bool, Gem::frames> phases{};
+    for (usize i = 0; i < lockpicking.world.size(); ++i) {
+        const auto& cell = lockpicking.world.data()[i];
+        if (cell.is_pickup()) {
+            const usize layer = cell.pickup_layer();
+            check(cell.anim_step[layer] < cell.animation_steps[layer], "Invalid starting frame");
+            phases[cell.anim_step[layer]] = true;
+        }
+    }
+    check(std::count(phases.begin(), phases.end(), true) > 1, "All coins started in sync");
+
+    // A shorter animation above a shadow must use its own frame count.
+    WorldElement item = El(0, 40);
+    item.push_end(El(Gem::atlas, 0, 3));
+    for (int i = 0; i < 32; ++i) {
+        item.randomize_item_frames();
+        check(item.anim_step[0] == 0 && item.anim_step[1] < 3, "Wrong frame range on a stack");
+    }
+
     Puzzle trail(set.levels[2], iso, merged);
     check(trail.info.gem_goal() && trail.targets() == 6 && !trail.progress(), "Missing trail pickups");
-    for (int frame = 0; frame < 9; ++frame) {
+    const auto start = trail.world.data();
+    const std::vector<WorldElement> initial(start, start + trail.world.size());
+    for (int frame = 0; frame < Gem::frames; ++frame) {
+        trail.world.step_animations();
         auto check_sprite = [&](int x, int y, int first) {
             const auto& cell = trail.world.get_ref(x, y);
+            const int phase = initial[y * trail.world.width() + x].anim_step[0];
             check(cell.tileset[0] == 1 && cell.stacked_tiles[0] == first &&
-                      cell.animation_steps[0] == 8 && cell.anim_step[0] == frame % 8,
+                      cell.animation_steps[0] == 8 && cell.anim_step[0] == (phase + frame + 1) % 8,
                   "Incorrect pickup atlas, row or animation");
         };
         check_sprite(2, 1, 0);
         check_sprite(4, 1, 48);
         check_sprite(7, 4, 56);
         check_sprite(1, 5, 64);
-        trail.world.step_animations();
     }
+    const auto coinFrame = trail.world.get(2, 1).anim_step[0];
     direction = KEY_D;
     trail.input();
     check(trail.world.get(2, 1).is_pickup() && !trail.progress(), "Pickup disappeared before arrival");
     for (usize i = 0; i < util::cfg_usize("Settings.Timing", "ACTION_STEPS"); ++i)
         trail.tick();
     check(trail.progress() == 1 && trail.world.get(2, 1).is_player(), "Player did not take coin");
+    trail.world.step_animations();
+    const auto blueFrame = trail.world.get(4, 1).anim_step[0];
+    trail.undo();
+    check(trail.world.get(2, 1).anim_step[0] == coinFrame &&
+              trail.world.get(4, 1).anim_step[0] == blueFrame, "Undo changed item animation phases");
+    move(trail, KEY_D);
     move(trail, KEY_A);
     for (int i = 0; i < 6; ++i)
         move(trail, KEY_D);

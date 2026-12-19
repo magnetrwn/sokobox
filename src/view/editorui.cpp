@@ -248,7 +248,7 @@ void Editor::preview() {
                         if (!diamond && i && cell.has_floor_overlay())
                             scale = 0.58f;
                         if (cell.gem_kind(i) >= 0)
-                            tile += gem_frame();
+                            tile += (cell.anim_step[i] + gem_frame()) % cell.animation_steps[i];
                         const float lift = diamond ? IsometricView::sprite_lift(cell.tileset[i], size) : 0.f;
                         ui_sprite(iso.atlas_ref(cell.tileset[i]), tile, p.x, p.y - rise - lift, roundf(size * scale));
                     }
