@@ -22,18 +22,41 @@ void World::draw_tile_stack(const WorldElement& elem, f32_2 position) const {
 }
 
 void World::draw_transition(const WorldTransition& t) const {
-    const int tile = t.elem.stacked_tiles[0];
-    if (t.elem.tileset[0] != 0 || tile < 45 || tile >= 50) {
+    using Motion = WorldTransition::Motion;
+    if (t.motion == Motion::Move) {
         draw_tile_stack(t.elem, t.position);
         return;
     }
-    const bool lowering = t.on_end.stacked_tiles[0] >= 50;
-    const int step = lowering ? WorldTransition::GATE_STEPS - t.anim_steps_left : t.anim_steps_left;
-    if (step == 0 || step == WorldTransition::GATE_STEPS) {
-        iso.draw_tile(0, step == 0 ? tile : tile + 5, t.position);
+    const float progress = 1.f - float(t.anim_steps_left) / WorldTransition::VERTICAL_STEPS;
+    if (t.motion != Motion::Sink) {
+        // The lowered gate cap sits ten rows below the raised cap in the 18px atlas.
+        const float lowered = t.motion == Motion::Lower ? progress : 1.f - progress;
+        const auto tile = t.elem.stacked_tiles[0];
+        if (lowered == 1)
+            iso.draw_tile(0, tile + 5, t.position);
+        else
+            iso.draw_lowered(0, tile, t.position, lowered * (10.f / 18.f));
         return;
     }
-    iso.draw_gate(tile, t.position, float(step) / WorldTransition::GATE_STEPS);
+
+    // One tier is half a sprite high. Slide the whole stack together, clipping
+    // each tier against its own silhouette once it reaches ground level.
+    const auto& cell = t.elem;
+    usize depth = 0;
+    while (depth < cell.stacked_tiles.size() && cell.stacked_tiles[depth] != END)
+        ++depth;
+    const bool flat = cell.has_floor_overlay();
+    const float drop = progress * (flat ? 1.f : (depth + 1) * 0.5f);
+    for (usize i = 0; i < depth; ++i) {
+        const float offset = drop - (flat ? 0.f : i * 0.5f);
+        if (cell.stacked_tiles[i] == SKIP || offset >= 1)
+            continue;
+        const auto tile = cell.stacked_tiles[i] + cell.anim_step[i];
+        if (offset < 0)
+            iso.draw_tile(cell.tileset[i], tile, {t.position.x + offset * 2, t.position.y + offset * 2});
+        else
+            iso.draw_lowered(cell.tileset[i], tile, t.position, offset);
+    }
 }
 
 void World::draw() const {
@@ -268,7 +291,7 @@ void World::validate_sprites() const {
                 throw std::runtime_error("Unterminated tile stack");
             if (tile == WorldElement::SKIP)
                 continue;
-            if (cell.gem_kind(j) >= 0 && !cell.is_pickup())
+            if (cell.pickup_at(j) && !cell.is_pickup())
                 throw std::runtime_error("Pickups require empty ground or a single shadow");
             const auto atlas = cell.tileset[j];
             if (atlas >= iso.atlas_count() || cell.is_player(j) ||

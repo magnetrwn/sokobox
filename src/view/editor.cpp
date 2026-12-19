@@ -128,8 +128,8 @@ void Editor::resize(usize width, usize height) {
 }
 
 static WorldElement brush_cell(int tile) {
-    if (gem_brush(tile)) {
-        WorldElement item = El(Gem::atlas, gem_types[tile - first_gem_brush].sprite(), Gem::frames);
+    if (auto pickup = pickup_brush(tile)) {
+        WorldElement item = El(Pickup::atlas, pickup->sprite(), Pickup::frames);
         item.randomize_item_frames();
         return item;
     }
@@ -277,7 +277,7 @@ void Editor::save(const std::string& root) {
         bool target = false;
         for (usize i = 0; i < world.size(); ++i) {
             const auto& c = world.data()[i];
-            if (l.gem_goal() ? c.is_pickup() : c.has_shadow()) {
+            if (l.gem_goal() ? c.gem_kind(c.pickup_layer()) >= 0 : c.has_shadow()) {
                 target = true;
                 break;
             }

@@ -79,7 +79,9 @@ Each level of this game has a set goal of either collecting all the objects requ
 
 The player can move along the xy plane provided by the isometric view using the `WASD` keys, run with `LSHIFT`, or move boxes and pick up objects by running into them, if not blocked.
 
-Use **Undo** or press `Z` to take back one move and all its effects instantly. You can undo back to the start of the current attempt. The clock keeps running, and undo is unavailable after time runs out.
+Picked-up items appear in the top bar. Hold **Ctrl** to highlight the first available item, cycle with **A** or **D**, and release **Ctrl** to use one. The green Nitro Potion sinks nearby blocks in all eight directions.
+
+Use **Undo** or press `Z` to take back one move or item use and all its effects instantly. You can undo back to the start of the current attempt. The clock keeps running, and undo is unavailable after time runs out.
 
 It is also possible to zoom the camera in and out with the scroll wheel, move the camera by moving the mouse while holding `LMB`, or reset it with `RMB`.
 

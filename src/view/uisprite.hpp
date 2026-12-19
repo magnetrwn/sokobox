@@ -13,7 +13,7 @@ inline void ui_sprite(const Atlas& atlas, int id, float x, float y, float size, 
                                       {(src.x + src.width) / w, (src.y + src.height) / h}, tint);
 }
 
-inline int gem_frame() {
+inline int item_frame() {
     static const float tick = util::cfg_f32("Settings.Timing", "LOOP_ANIMATION_STEP_TRIG");
-    return tick > 0 ? int(GetTime() / tick) % Gem::frames : 0;
+    return tick > 0 ? int(GetTime() / tick) % Pickup::frames : 0;
 }

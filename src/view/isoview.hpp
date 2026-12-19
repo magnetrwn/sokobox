@@ -22,8 +22,8 @@ private:
     std::vector<IsometricAtlas> atlv;
     f32_2 viewport, position;
     SmoothCamera camera;
-    Shader gate_shader;
-    int gate_slide;
+    Shader slide_shader;
+    int slide_uniform;
     // The scene is always kept on the integer pixel grid: the camera position is
     // quantized by rounding the per-frame DELTA (Bresenham) and carrying the
     // fractional remainder. This keeps a straight staircase with an exact average
@@ -41,7 +41,7 @@ public:
           camera(position) {
         // Slide the artwork behind its own stationary silhouette. The lower
         // edge follows the original pixel steps on both sides of the diamond.
-        gate_shader = LoadShaderFromMemory(nullptr,
+        slide_shader = LoadShaderFromMemory(nullptr,
 #ifdef __EMSCRIPTEN__
             "#version 300 es\nprecision highp float;\n"
 #else
@@ -59,12 +59,12 @@ public:
                 finalColor.a *= texture(texture0, fragTexCoord).a;
             }
         )glsl");
-        gate_slide = GetShaderLocation(gate_shader, "slide");
+        slide_uniform = GetShaderLocation(slide_shader, "slide");
     }
 
     IsometricView(const IsometricView&) = delete;
     IsometricView& operator=(const IsometricView&) = delete;
-    ~IsometricView() { UnloadShader(gate_shader); }
+    ~IsometricView() { UnloadShader(slide_shader); }
 
     usize load(Atlas& atlas, f32 tile_scale) {
         atlv.push_back({ atlas, tile_scale });
@@ -129,15 +129,14 @@ public:
         atlv[atlas_idx].atlas.draw(sprite_idx, iso, tscale, tscale);
     }
 
-    void draw_gate(usize tile, f32_2 xy, float lowered) const {
-        const auto& atlas = atlas_ref(0);
+    void draw_lowered(usize atlas_idx, usize tile, f32_2 xy, float lowered) const {
+        const auto& atlas = atlas_ref(atlas_idx);
         const auto rect = atlas.sprite_rect(tile);
-        // In the 18px atlas the lowered cap starts ten pixel rows below the raised cap.
-        const float rows = std::round(lowered * rect.height * (10.f / 18.f));
+        const float rows = std::round(lowered * rect.height);
         const float slide[] = {rect.y / atlas.atlas_height(), rows / atlas.atlas_height()};
-        BeginShaderMode(gate_shader);
-        SetShaderValue(gate_shader, gate_slide, slide, SHADER_UNIFORM_VEC2);
-        draw_tile(0, tile, xy);
+        BeginShaderMode(slide_shader);
+        SetShaderValue(slide_shader, slide_uniform, slide, SHADER_UNIFORM_VEC2);
+        draw_tile(atlas_idx, tile, xy);
         EndShaderMode();
     }
 

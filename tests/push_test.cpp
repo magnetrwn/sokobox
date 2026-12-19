@@ -1,4 +1,4 @@
-// Run from static/ with a display or xvfb-run. Link with -Wl,--wrap=IsKeyDown.
+// Run from static/ with a display or xvfb-run. Link with -Wl,--wrap=IsKeyDown,--wrap=IsKeyPressed.
 #include "editor.hpp"
 #include "checkerfloor.hpp"
 #include "zoom.hpp"
@@ -7,8 +7,13 @@
 #include <cstring>
 
 static int direction = KEY_S;
+static bool control = false;
+static int pressed = KEY_NULL;
+extern "C" bool __wrap_IsKeyPressed(int key) {
+    return key == pressed;
+}
 extern "C" bool __wrap_IsKeyDown(int key) {
-    return key == direction;
+    return key == direction || (control && key == KEY_RIGHT_CONTROL);
 }
 
 static void check(bool ok, const char* message) {
@@ -91,6 +96,90 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
     direction = KEY_S;
 }
 
+static void test_items(IsometricView& iso, MergedTexture& merged) {
+    const std::array<usize, 5> counts{0, 3, 0, 1, 2};
+    check(next_item(counts, -1, 1) == 1 && next_item(counts, 1, 1) == 3 &&
+              next_item(counts, 4, 1) == 1 && next_item(counts, 1, -1) == 4 &&
+              next_item(counts, 3, -1) == 1 && next_item(Inventory{}, -1, 1) == -1,
+          "Item selection skipped or wrapped incorrectly");
+
+    Editor editor(iso, merged);
+    editor.level().type = "gem";
+    editor.paint(4, 3, first_item_brush);
+    editor.paint(5, 3, 40);
+    check(editor.stack(5, 3, first_item_brush), "Cannot place Nitro over a shadow");
+    const auto flask = editor.board().get(5, 3);
+    check(flask.tileset[1] == 1 && flask.stacked_tiles[1] == 80 && flask.animation_steps[1] == 8,
+          "Wrong potion row or animation length");
+    editor.paint(6, 3, 45);
+    editor.paint(5, 2, 40);
+    editor.paint(5, 2, 35);
+    editor.paint(4, 2, 1);
+    check(editor.stack(4, 2, 2), "Failed to make stacked wall");
+    editor.paint(6, 4, first_gem_brush);
+    editor.paint(6, 2, first_item_brush);
+    Puzzle game(editor.level(), iso, merged, &editor.board());
+    check(game.items[0] == 1 && game.targets() == 1 && !game.progress(), "Potion scored as a gem");
+    move(game, KEY_D);
+    check(game.items[0] == 2 && game.world.get(5, 3).has_shadow() && game.matched == 1,
+          "Nitro triggered on pickup");
+    control = true;
+    direction = pressed = KEY_A;
+    game.advance(0, .04, false);
+    check(game.selected_item() == 0 && game.moves == 1 && game.items[0] == 2, "Ctrl+A moved or consumed");
+    control = false;
+    pressed = KEY_NULL;
+    game.advance(.04, .04, false);
+    check(game.selected_item() < 0 && game.items[0] == 1 && game.world.is_tile_moving(),
+          "Releasing Ctrl failed to deploy Nitro");
+    game.undo();
+    check(game.items[0] == 2 && !game.world.is_tile_moving() && game.moves == 1 &&
+              game.world.get(4, 2).stacked_tiles[1] == 2, "Undo during Nitro lost a stack");
+    control = true;
+    direction = pressed = KEY_D;
+    game.advance(0, .04, false);
+    control = false;
+    pressed = KEY_NULL;
+    game.advance(.4, .04, false);
+    check(game.world.get(4, 2).empty() && game.world.get(5, 2).empty() && game.world.get(6, 3).empty() &&
+              game.world.get(6, 4).is_pickup() && game.world.get(6, 2).is_pickup() &&
+              game.colors[0].targets == 1 && !game.colors[0].gates && game.moves == 1 && !game.matched,
+          "Nitro left debris, destroyed pickups or moved the player");
+    game.undo();
+    check(game.items[0] == 2 && game.colors[0].gates == 1 && game.matched == 1,
+          "Undo did not restore Nitro and circuit");
+    game.undo();
+    check(game.items[0] == 1 && game.world.get(5, 3).is_pickup(), "Undo failed to restore potion pickup");
+
+    Editor corner(iso, merged);
+    corner.paint(0, 0, 55);
+    corner.paint(0, 0, first_item_brush);
+    corner.paint(1, 1, 1);
+    corner.paint(3, 3, 40);
+    Puzzle edge(corner.level(), iso, merged, &corner.board());
+    direction = KEY_NULL;
+    control = true;
+    edge.advance(0, .04, false);
+    control = false;
+    edge.advance(.4, .04, false);
+    check(!edge.items[0] && edge.world.get(1, 1).empty() && !edge.moves, "Corner Nitro failed");
+    edge.undo();
+    check(edge.items[0] && !edge.moves && !edge.can_undo(), "Spawn Nitro undo underflowed");
+    direction = KEY_D;
+    edge.advance(0, .04, false);
+    direction = KEY_NULL;
+    control = true;
+    edge.advance(0, .04, false);
+    control = false;
+    edge.advance(0, .04, false);
+    check(edge.world.is_player_moving() && edge.items[0], "Nitro interrupted an active move");
+    edge.advance(.5, .04, false);
+    check(!edge.items[0] && edge.world.get(1, 1).empty(), "Queued Nitro failed");
+    edge.undo();
+    check(edge.items[0] && edge.moves == 1 && edge.player.get_x() == 1, "Queued Nitro merged into move");
+    direction = KEY_S;
+}
+
 static void test_gems(IsometricView& iso, MergedTexture& merged) {
     auto set = LevelSet::read("levels/test_demo_levels");
     const auto intermediate = LevelSet::read("levels/intermediate");
@@ -102,7 +191,7 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
               lockpicking.gems[0].total == 14,
           "Missing Lockpicking coins");
 
-    std::array<bool, Gem::frames> phases{};
+    std::array<bool, Pickup::frames> phases{};
     for (usize i = 0; i < lockpicking.world.size(); ++i) {
         const auto& cell = lockpicking.world.data()[i];
         if (cell.is_pickup()) {
@@ -115,7 +204,7 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
 
     // A shorter animation above a shadow must use its own frame count.
     WorldElement item = El(0, 40);
-    item.push_end(El(Gem::atlas, 0, 3));
+    item.push_end(El(Pickup::atlas, 0, 3));
     for (int i = 0; i < 32; ++i) {
         item.randomize_item_frames();
         check(item.anim_step[0] == 0 && item.anim_step[1] < 3, "Wrong frame range on a stack");
@@ -125,7 +214,7 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
     check(trail.info.gem_goal() && trail.targets() == 6 && !trail.progress(), "Missing trail pickups");
     const auto start = trail.world.data();
     const std::vector<WorldElement> initial(start, start + trail.world.size());
-    for (int frame = 0; frame < Gem::frames; ++frame) {
+    for (int frame = 0; frame < Pickup::frames; ++frame) {
         trail.world.step_animations();
         auto check_sprite = [&](int x, int y, int first) {
             const auto& cell = trail.world.get_ref(x, y);
@@ -454,6 +543,10 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     check(library.sets[0].levels.size() == 1 && library.sets[0].levels[0].width == 5,
           "Removing a level broke level IDs");
     loaded.level().type = "gem";
+    loaded.paint(1, 1, first_item_brush);
+    loaded.save(root);
+    library.scan(root);
+    check(!library.sets.at(0).levels.at(0).playable(), "Nitro counted toward the gem goal");
     loaded.paint(2, 1, 42);
     check(loaded.stack(2, 1, first_gem_brush), "Could not place a coin on a shadow");
     loaded.save(root);
@@ -461,6 +554,7 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     const auto& covered = library.sets.at(0).levels.at(0);
     check(covered.gem_goal() && covered.playable(), "Covered pickup saved as a draft");
     Puzzle coin(covered, iso, merged);
+    check(coin.items[0] == 1 && coin.targets() == 1, "Saved Nitro did not round-trip");
     move(coin, KEY_D);
     check(coin.solved && coin.world.get(2, 1).has_shadow(), "Saved pickup lost its shadow");
 
@@ -535,7 +629,7 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     check(gate.moves == 1 && gate.world.is_tile_moving() && !gate.world.is_player_moving(),
           "Continuous movement skipped the gate animation");
     direction = KEY_W;
-    gate.advance(WorldTransition::GATE_STEPS * tick / 2, tick, true);
+    gate.advance(WorldTransition::VERTICAL_STEPS * tick / 2, tick, true);
     check(gate.moves == 2 && gate.world.is_player_moving() && gate.world.get(4,3).is_walkable(),
           "Held movement failed to resume after a gate lowered");
     direction = KEY_S;
@@ -593,11 +687,13 @@ static void test_sprint_camera(Atlas& graphics, Atlas& player) {
 
 static void test_gate_slide(IsometricView& iso, MergedTexture& merged, RenderTexture2D target) {
     World gate(3, 3, iso, merged);
-    const int steps = WorldTransition::GATE_STEPS;
+    const int steps = WorldTransition::VERTICAL_STEPS;
     std::vector<Image> opening;
     for (bool lower : {true, false}) {
         gate.unset(1, 1);
-        gate.move_tile(WorldTransition({1, 1}, 1, 1, {0, 0}, El(0, 45), El(0, lower ? 50 : 45), steps));
+        using Motion = WorldTransition::Motion;
+        gate.move_tile(WorldTransition::vertical(1, 1, lower ? Motion::Lower : Motion::Raise,
+                                                 El(0, 45), El(0, lower ? 50 : 45)));
         for (int i = 0; i <= steps; ++i) {
             BeginTextureMode(target);
             ClearBackground(BLANK);
@@ -703,6 +799,7 @@ static void test_pushes(float size, const char* root) {
     auto merged = MergedTexture::build({&graphics, &animated, &items, &player});
     if (size == 128) {
         test_levels(iso, merged);
+        test_items(iso, merged);
         test_gems(iso, merged);
         test_opposite_gates(iso, merged);
         test_undo(iso, merged);

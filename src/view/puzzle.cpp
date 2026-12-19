@@ -29,15 +29,13 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
             throw std::runtime_error("Invalid stack on a shadow or gate");
         if (cell.has_shadow()) {
             shadows.push_back(i);
-            ++colors[tile - 40].targets;
         } else if (tile >= 45 && tile < 55) {
             gates.push_back({i, tile >= 50});
-            ++colors[(tile - 45) % 5].gates;
         }
     }
+    update_gates(GateUpdate::Spawn);
     if (!targets())
         throw std::runtime_error(info.gem_goal() ? "Gem level has no pickups" : "Box level has no targets");
-    update_gates(GateUpdate::Spawn);
     auto spawn = world.get(info.x, info.y);
     if (!spawn.player_can_enter())
         throw std::runtime_error("Player start is blocked");
@@ -47,11 +45,16 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
 
 void Puzzle::update_gates(GateUpdate mode) {
     matched = 0;
-    for (auto& c : colors)
-        c.matched = c.open = 0;
+    // Nitro can remove an authored circuit tile. Undo can bring it back.
+    colors = {};
+    shadow_count = 0;
     for (usize index : shadows) {
         const auto& cell = world.data()[index];
+        if (!cell.has_shadow())
+            continue;
         int color = cell.stacked_tiles[0] - 40;
+        ++shadow_count;
+        ++colors[color].targets;
         if (cell.is_walkable_movable_stack() && cell.stacked_tiles[1] == 35 + color) {
             ++colors[color].matched;
             ++matched;
@@ -59,8 +62,12 @@ void Puzzle::update_gates(GateUpdate mode) {
     }
     for (auto [index, initially_open] : gates) {
         const auto& cell = world.data()[index];
-        int tile = cell.stacked_tiles[0], color = (tile - 45) % 5;
+        int tile = cell.stacked_tiles[0];
+        if (cell.tileset[0] != 0 || tile < 45 || tile >= 55)
+            continue;
+        int color = (tile - 45) % 5;
         auto& circuit = colors[color];
+        ++circuit.gates;
         // The restored stacks already contain the exact gate states, including
         // gates held open by an occupant. Only recount them for the HUD.
         if (mode == GateUpdate::Restore) {
@@ -83,8 +90,9 @@ void Puzzle::update_gates(GateUpdate mode) {
             world.set(x, y, end);
         else {
             world.unset(x, y);
-            world.move_tile(WorldTransition({float(x), float(y)}, x, y, {0, 0}, El(0, 45 + color), end,
-                                            WorldTransition::GATE_STEPS));
+            using Motion = WorldTransition::Motion;
+            world.move_tile(WorldTransition::vertical(x, y, open ? Motion::Lower : Motion::Raise,
+                                                      El(0, 45 + color), end));
         }
     }
 }
@@ -94,9 +102,15 @@ void Puzzle::update_goal() {
     const auto x = player.get_x(), y = player.get_y();
     auto cell = world.get(x, y);
     const usize layer = cell.pickup_layer();
-    if (int kind = cell.gem_kind(layer); kind >= 0) {
-        ++gems[kind].collected;
-        ++pickups.collected;
+    if (cell.pickup_at(layer)) {
+        if (int kind = cell.gem_kind(layer); kind >= 0) {
+            ++gems[kind].collected;
+            ++pickups.collected;
+        } else {
+            ++items[cell.item_kind(layer)];
+            if (ctrl_held && selection < 0 && pending_item < 0)
+                selection = next_item(items, -1, 1);
+        }
         cell.erase_layer(layer);
         world.set(x, y, cell);
     }
@@ -107,6 +121,8 @@ void Puzzle::advance(double dt, double tick_duration, bool running) {
     if (solved || expired)
         return;
 
+    // Poll edges once per frame, even when sprinting advances several ticks.
+    select_item();
     input(running);
     transition_time += dt * (running ? 2 : 1);
     while (transition_time >= tick_duration && (world.is_player_moving() || world.is_tile_moving())) {
@@ -120,19 +136,72 @@ void Puzzle::advance(double dt, double tick_duration, bool running) {
         transition_time = 0;
 }
 
+void Puzzle::select_item() {
+    const bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+    const bool direction_down = IsKeyDown(KEY_A) || IsKeyDown(KEY_D);
+    if (!direction_down)
+        wait_for_release = false;
+    if (ctrl && pending_item < 0) {
+        if (!ctrl_held)
+            selection = next_item(items, -1, 1);
+        const int step = int(IsKeyPressed(KEY_D)) - int(IsKeyPressed(KEY_A));
+        if (step && selection >= 0)
+            selection = next_item(items, selection, step);
+        wait_for_release = direction_down;
+    } else if (ctrl_held && !ctrl && selection >= 0) {
+        pending_item = selection;
+        selection = -1;
+    }
+    ctrl_held = ctrl;
+}
+
+void Puzzle::record_action(usize start, usize x, usize y) {
+    UndoEntry entry{start, x, y, moves, items, {}};
+    for (usize i = 0; i < gems.size(); ++i)
+        entry.collected[i] = gems[i].collected;
+    history.push_back(entry);
+}
+
+void Puzzle::use_item(Item item) {
+    const usize x = player.get_x(), y = player.get_y();
+    record_action(world.begin_changes(), x, y);
+    --items[static_cast<usize>(item)];
+    if (item == Item::Nitro)
+        use_nitro(x, y);
+    if (!world.is_tile_moving())
+        world.end_changes();
+}
+
+void Puzzle::use_nitro(usize x, usize y) {
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            const usize tx = x + dx, ty = y + dy;
+            if ((!dx && !dy) || world.is_oob(tx, ty))
+                continue;
+            const auto cell = world.get(tx, ty);
+            if (cell.empty() || cell.is_pickup() || (cell.has_shadow() && cell.is_walkable()))
+                continue;
+            world.unset(tx, ty);
+            world.move_tile(WorldTransition::vertical(tx, ty, WorldTransition::Motion::Sink, cell));
+        }
+    }
+}
+
 void Puzzle::input(bool running) {
     if (!world.is_tile_moving() && !world.is_player_moving() && !solved && !expired) {
-        const usize start = world.begin_changes();
-        const usize x = player.get_x(), y = player.get_y();
-        player.step(running);
-        if (world.is_player_moving()) {
-            UndoEntry entry{start, x, y, {}};
-            for (usize i = 0; i < gems.size(); ++i)
-                entry.collected[i] = gems[i].collected;
-            history.push_back(entry);
-            ++moves;
-        } else {
-            world.end_changes();
+        if (pending_item >= 0) {
+            use_item(static_cast<Item>(pending_item));
+            pending_item = -1;
+        } else if (!ctrl_held && !wait_for_release) {
+            const usize start = world.begin_changes();
+            const usize x = player.get_x(), y = player.get_y();
+            player.step(running);
+            if (world.is_player_moving()) {
+                record_action(start, x, y);
+                ++moves;
+            } else {
+                world.end_changes();
+            }
         }
     }
     world.set_player_running(running);
@@ -163,6 +232,8 @@ void Puzzle::undo() {
     update_gates(GateUpdate::Restore);
     transition_time = 0;
     solved = false;
-    --moves;
+    moves = entry.moves;
+    items = entry.items;
+    selection = pending_item = -1;
     history.pop_back();
 }

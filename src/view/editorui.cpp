@@ -35,8 +35,8 @@ std::string block_name(int tile) {
         return "Spacer";
     if (tile == 55)
         return "Player start";
-    if (gem_brush(tile))
-        return gem_types[tile - first_gem_brush].name;
+    if (auto pickup = pickup_brush(tile))
+        return pickup->name;
     if (tile < 35)
         return "Wall " + std::to_string(tile + 1);
     const char* names[] = {"Red", "Green", "Blue", "Yellow", "Plain"};
@@ -103,9 +103,8 @@ void Editor::palette() {
             label(pos.x + 4, pos.y + 10, "Gap", skin.mint);
         } else {
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
-            if (gem_brush(id)) {
-                const auto& gem = gem_types[id - first_gem_brush];
-                ui_sprite(iso.atlas_ref(Gem::atlas), gem.sprite() + gem_frame(), pos.x + 19, pos.y + 19, 36);
+            if (auto pickup = pickup_brush(id)) {
+                ui_sprite(iso.atlas_ref(Pickup::atlas), pickup->sprite() + item_frame(), pos.x + 19, pos.y + 19, 36);
             } else
                 ui_sprite(iso.atlas_ref(id == 55 ? 3 : 0), id == 55 ? 0 : id, pos.x + 19, pos.y + 19, 36);
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
@@ -120,6 +119,12 @@ void Editor::palette() {
         if (i)
             ui::SameLine(0, 4);
         item(first_gem_brush + i);
+    }
+    ui::TextColored(ImColor(skin.muted), "Items");
+    for (int i = 0; i < int(item_types.size()); ++i) {
+        if (i % 5)
+            ui::SameLine(0, 4);
+        item(first_item_brush + i);
     }
     const char* titles[] = {"Crates", "Shadows", "Gates", "Lowered gates", "Walls & blocks"};
     for (int group = 0; group < 5; ++group) {
@@ -247,8 +252,8 @@ void Editor::preview() {
                         float scale = diamond ? 1.f : 0.88f;
                         if (!diamond && i && cell.has_floor_overlay())
                             scale = 0.58f;
-                        if (cell.gem_kind(i) >= 0)
-                            tile += (cell.anim_step[i] + gem_frame()) % cell.animation_steps[i];
+                        if (cell.pickup_at(i))
+                            tile += (cell.anim_step[i] + item_frame()) % cell.animation_steps[i];
                         const float lift = diamond ? IsometricView::sprite_lift(cell.tileset[i], size) : 0.f;
                         ui_sprite(iso.atlas_ref(cell.tileset[i]), tile, p.x, p.y - rise - lift, roundf(size * scale));
                     }

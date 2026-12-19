@@ -15,7 +15,7 @@ let pending = false;
 for (const type of ['keydown', 'keypress', 'keyup']) {
     window.addEventListener(type, event => {
         if (dialog.open) event.stopImmediatePropagation();
-        else if (event.ctrlKey && event.code === 'KeyS') event.preventDefault();
+        else if (event.ctrlKey && ['KeyS', 'KeyA', 'KeyD'].includes(event.code)) event.preventDefault();
     }, true);
 }
 canvas.oncontextmenu = event => event.preventDefault();

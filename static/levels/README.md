@@ -31,6 +31,17 @@ This works with either goal type.
 The four pickups use rows 0, 6, 7 and 8 of `a_items` respectively. The board
 stores atlas 1, the first sprite of the row (0, 48, 56 or 64) and eight frames.
 
+## Inventory items
+
+The green **Nitro Potion** uses row 10 of `a_items` (atlas 1, sprite 80, eight
+frames). Place it on empty ground or a bare shadow. It blocks crates and
+goes into the player's inventory on contact. It never counts toward a gem goal.
+
+Using Nitro clears blocks, crates and gates in the eight neighboring cells,
+including any tiles underneath them. Loose pickups and bare shadows survive.
+Destroyed shadows stop counting toward the box goal and gate requirements.
+Undo restores the entire blast and the potion together.
+
 ## Metal gates
 
 Place a raised gate to block a passage or a lowered gate to leave it open.

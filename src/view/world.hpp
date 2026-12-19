@@ -20,14 +20,19 @@
 using u8_8 = std::array<u8, 8>;
 
 // Each row of a_items is one eight-frame animation, stored by its first sprite.
-struct Gem {
+struct Pickup {
     const char* name;
     u8 row;
     static constexpr u8 atlas = IsometricView::ANIMATED_ITEMS_ATLAS, frames = 8;
     constexpr u8 sprite() const { return row * frames; }
 };
-inline constexpr std::array<Gem, 4> gem_types{{
+inline constexpr std::array<Pickup, 4> gem_types{{
     {"Coins", 0}, {"Blue Gems", 6}, {"Green Gems", 7}, {"Stars", 8}
+}};
+
+enum class Item { Nitro, Count };
+inline constexpr std::array<Pickup, static_cast<usize>(Item::Count)> item_types{{
+    {"Nitro Potion", 10}
 }};
 
 struct WorldElement {
@@ -116,13 +121,18 @@ struct WorldElement {
         }
     }
 
-    int gem_kind(usize idx = 0) const {
-        if (tileset[idx] == Gem::atlas && animation_steps[idx] == Gem::frames)
-            for (usize i = 0; i < gem_types.size(); ++i)
-                if (stacked_tiles[idx] == gem_types[i].sprite())
+    template<usize N>
+    int pickup_kind(usize idx, const std::array<Pickup, N>& types) const {
+        if (tileset[idx] == Pickup::atlas && animation_steps[idx] == Pickup::frames)
+            for (usize i = 0; i < N; ++i)
+                if (stacked_tiles[idx] == types[i].sprite())
                     return static_cast<int>(i);
         return -1;
     }
+
+    int gem_kind(usize idx = 0) const { return pickup_kind(idx, gem_types); }
+    int item_kind(usize idx = 0) const { return pickup_kind(idx, item_types); }
+    bool pickup_at(usize idx) const { return gem_kind(idx) >= 0 || item_kind(idx) >= 0; }
 
     bool has_shadow() const {
         return tileset[0] == 0 && stacked_tiles[0] >= 40 && stacked_tiles[0] < 45;
@@ -138,7 +148,7 @@ struct WorldElement {
     // Pickups block crates. Only a player can enter and consume one.
     bool is_pickup() const {
         const usize layer = pickup_layer();
-        return gem_kind(layer) >= 0 && stacked_tiles[layer + 1] == END;
+        return pickup_at(layer) && stacked_tiles[layer + 1] == END;
     }
 
     bool player_can_enter() const {
@@ -232,7 +242,15 @@ struct WorldElement {
 };
 
 struct WorldTransition {
-    static constexpr u8 GATE_STEPS = 3;
+    static constexpr u8 VERTICAL_STEPS = 3;
+    enum class Motion { Move, Lower, Raise, Sink };
+    Motion motion = Motion::Move;
+    static WorldTransition vertical(usize x, usize y, Motion motion, const WorldElement& sprite,
+                                    const WorldElement& end = {}) {
+        WorldTransition t({float(x), float(y)}, x, y, {0, 0}, sprite, end, VERTICAL_STEPS);
+        t.motion = motion;
+        return t;
+    }
     WorldElement elem;
     WorldElement on_end;
     usize end_x, end_y;

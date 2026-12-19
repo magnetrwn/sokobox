@@ -191,6 +191,26 @@ void frame_input() {
     ui::NewFrame();
 }
 
+// Grow left from the move counter and reserve the rest of the bar for the title.
+float item_bar(const Puzzle& p, const IsometricView& view, float right) {
+    auto* draw = ui::GetWindowDrawList();
+    const auto& atlas = view.atlas_ref(Pickup::atlas);
+    for (int i = int(p.items.size()) - 1; i >= 0; --i) {
+        if (!p.items[i])
+            continue;
+        const bool selected = p.selected_item() == i;
+        const auto count = std::to_string(p.items[i]);
+        const float left = right - 54 - std::max(16.f, text_width(count.c_str(), 18));
+        rect(left, 9, right - left, 44, selected ? skin.gold : skin.panel);
+        draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
+        ui_sprite(atlas, item_types[i].sprite() + item_frame(), left + 22, 31, 48);
+        draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
+        centered((left + 36 + right) / 2, 22, count, selected ? skin.panel : skin.cream);
+        right = left - 6;
+    }
+    return right;
+}
+
 struct GoalGroup {
     const char* label;
     int sprite;
@@ -209,7 +229,7 @@ void goal_counts(const Puzzle& p, const IsometricView& view, float countSize, fl
     usize count = 0;
     if (gems) {
         const ImU32 colors[] = {yellow, blue, green, plain};
-        const int frame = gem_frame();
+        const int frame = item_frame();
         for (usize i = 0; i < gem_types.size(); ++i) {
             if (!p.gems[i].total)
                 continue;
@@ -246,7 +266,7 @@ void goal_counts(const Puzzle& p, const IsometricView& view, float countSize, fl
     const float step = std::min(groupWidth + 32, floorf((right - 110) / count));
     const float scale = std::clamp((step - 6) / groupWidth, 0.5f, 1.f);
     const float y = height() - 32;
-    const auto& atlas = view.atlas_ref(gems ? Gem::atlas : 0);
+    const auto& atlas = view.atlas_ref(gems ? Pickup::atlas : 0);
     auto* draw = ui::GetWindowDrawList();
     draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
     for (usize i = 0; i < count; ++i) {
@@ -415,7 +435,8 @@ Command GameUI::hud(const Puzzle& p) {
     rect(0, h - 67, w, 67, skin.panel);
     rect(0, h - 67, w, 3, skin.ink);
     auto* draw = ui::GetWindowDrawList();
-    draw->PushClipRect({0, 0}, {w - 516, 60}, true);
+    const float titleEnd = item_bar(p, view, w - 516);
+    draw->PushClipRect({0, 0}, {titleEnd, 60}, true);
     text(18, 20, p.info.name, skin.gold, 22);
     draw->PopClipRect();
     char clock[64];
