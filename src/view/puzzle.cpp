@@ -108,8 +108,8 @@ void Puzzle::update_goal() {
             ++pickups.collected;
         } else {
             ++items[cell.item_kind(layer)];
-            if (ctrl_held && selection < 0 && pending_item < 0)
-                selection = next_item(items, -1, 1);
+            if (ctrl_held && selection == no_selection && pending_item < 0)
+                selection = next_item(items, no_selection, 1);
         }
         cell.erase_layer(layer);
         world.set(x, y, cell);
@@ -143,14 +143,15 @@ void Puzzle::select_item() {
         wait_for_release = false;
     if (ctrl && pending_item < 0) {
         if (!ctrl_held)
-            selection = next_item(items, -1, 1);
+            selection = next_item(items, no_selection, 1);
         const int step = int(IsKeyPressed(KEY_D)) - int(IsKeyPressed(KEY_A));
-        if (step && selection >= 0)
+        if (step && selection != no_selection)
             selection = next_item(items, selection, step);
         wait_for_release = direction_down;
-    } else if (ctrl_held && !ctrl && selection >= 0) {
-        pending_item = selection;
-        selection = -1;
+    } else if (ctrl_held && !ctrl) {
+        if (selection >= 0)
+            pending_item = selection;
+        selection = no_selection;
     }
     ctrl_held = ctrl;
 }
@@ -234,6 +235,7 @@ void Puzzle::undo() {
     solved = false;
     moves = entry.moves;
     items = entry.items;
-    selection = pending_item = -1;
+    selection = no_selection;
+    pending_item = -1;
     history.pop_back();
 }

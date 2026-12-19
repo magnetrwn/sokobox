@@ -13,15 +13,17 @@ struct GemCount {
 
 using Inventory = std::array<usize, item_types.size()>;
 
-// Walk the populated slots in HUD order. A missing selection starts at the first slot.
+// The cancel slot sits immediately before item zero in the circular selector.
+inline constexpr int cancel_item = -1;
+inline constexpr int no_selection = -2;
+
 template<usize N>
 int next_item(const std::array<usize, N>& counts, int current, int direction) {
-    for (usize i = 0; i < N; ++i) {
-        current = (current + direction + int(N)) % int(N);
-        if (counts[current])
-            return current;
-    }
-    return -1;
+    int i = current == cancel_item && direction < 0 ? int(N) : std::max(current, cancel_item);
+    for (i += direction; i >= 0 && i < int(N); i += direction)
+        if (counts[i])
+            return i;
+    return current == no_selection ? no_selection : cancel_item;
 }
 
 class Puzzle {
@@ -39,7 +41,7 @@ class Puzzle {
     std::vector<usize> shadows;
     std::vector<Gate> gates;
     usize shadow_count = 0;
-    int selection = -1, pending_item = -1;
+    int selection = no_selection, pending_item = -1;
     bool ctrl_held = false, wait_for_release = false;
     void select_item();
     void use_item(Item item);
@@ -58,7 +60,7 @@ class Puzzle {
     std::array<GemCount, gem_types.size()> gems;
     GemCount pickups;
     Inventory items{};
-    int selected_item() const { return selection; }
+    int selected_item() const { return solved || expired ? no_selection : selection; }
     usize moves = 0, matched = 0;
     double elapsed = 0;
     bool solved = false, expired = false;

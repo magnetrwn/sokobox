@@ -98,9 +98,10 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
 
 static void test_items(IsometricView& iso, MergedTexture& merged) {
     const std::array<usize, 5> counts{0, 3, 0, 1, 2};
-    check(next_item(counts, -1, 1) == 1 && next_item(counts, 1, 1) == 3 &&
-              next_item(counts, 4, 1) == 1 && next_item(counts, 1, -1) == 4 &&
-              next_item(counts, 3, -1) == 1 && next_item(Inventory{}, -1, 1) == -1,
+    check(next_item(counts, no_selection, 1) == 1 && next_item(counts, 1, 1) == 3 &&
+              next_item(counts, 4, 1) == cancel_item && next_item(counts, 1, -1) == cancel_item &&
+              next_item(counts, cancel_item, 1) == 1 && next_item(counts, cancel_item, -1) == 4 &&
+              next_item(counts, 3, -1) == 1 && next_item(Inventory{}, no_selection, 1) == no_selection,
           "Item selection skipped or wrapped incorrectly");
 
     Editor editor(iso, merged);
@@ -126,7 +127,17 @@ static void test_items(IsometricView& iso, MergedTexture& merged) {
     control = true;
     direction = pressed = KEY_A;
     game.advance(0, .04, false);
-    check(game.selected_item() == 0 && game.moves == 1 && game.items[0] == 2, "Ctrl+A moved or consumed");
+    check(game.selected_item() == cancel_item, "Ctrl+A did not select cancel");
+    control = false;
+    pressed = KEY_NULL;
+    game.advance(.4, .04, false);
+    check(game.selected_item() == no_selection && game.moves == 1 && game.items[0] == 2 &&
+              !game.world.is_tile_moving() && game.world.get(6, 3).stacked_tiles[0] == 45,
+          "Cancel moved the player or deployed Nitro");
+    control = true;
+    direction = KEY_NULL;
+    game.advance(0, .04, false);
+    check(game.selected_item() == 0, "Opening the selector did not reset to the first item");
     control = false;
     pressed = KEY_NULL;
     game.advance(.04, .04, false);
@@ -138,6 +149,12 @@ static void test_items(IsometricView& iso, MergedTexture& merged) {
     control = true;
     direction = pressed = KEY_D;
     game.advance(0, .04, false);
+    check(game.selected_item() == cancel_item, "Forward wrap skipped cancel");
+    direction = pressed = KEY_NULL;
+    game.advance(0, .04, false);
+    direction = pressed = KEY_D;
+    game.advance(0, .04, false);
+    check(game.selected_item() == 0, "Could not cycle back from cancel");
     control = false;
     pressed = KEY_NULL;
     game.advance(.4, .04, false);

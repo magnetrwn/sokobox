@@ -208,6 +208,17 @@ float item_bar(const Puzzle& p, const IsometricView& view, float right) {
         centered((left + 36 + right) / 2, 22, count, selected ? skin.panel : skin.cream);
         right = left - 6;
     }
+    if (p.selected_item() != no_selection) {
+        const bool selected = p.selected_item() == cancel_item;
+        const float left = right - 44;
+        rect(left, 9, 44, 44, selected ? skin.gold : skin.panel);
+        const auto color = selected ? skin.panel : skin.cream;
+        for (int i = 0; i < 5; ++i) {
+            rect(left + 12 + i * 4, 21 + i * 4, 4, 4, color);
+            rect(left + 28 - i * 4, 21 + i * 4, 4, 4, color);
+        }
+        right = left - 6;
+    }
     return right;
 }
 
