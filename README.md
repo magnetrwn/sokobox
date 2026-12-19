@@ -2,9 +2,10 @@
 
 **A puzzle game where you push boxes to reach objects or unlock doors, to eventually complete a level.**
 
-![Lockpicking in Sokobox v0.2.2, with colored crates, gates and coins on an isometric board](media/v0.2.2/lockpicking.png)
+<video width="640" muted controls type="video/mp4" src="https://github.com/user-attachments/assets/43d7e0aa-7a50-40e5-9720-225d93604251">
+</video>
 
-[Gameplay preview (21 seconds)](media/v0.2.2/sokobox-v0.2.2-preview.mp4) · [Full Lockpicking walkthrough (4 minutes, spoilers)](media/v0.2.2/lockpicking-full.mp4)
+[Full playthrough: Lockpicking](media/v0.2.2/lockpicking-full.mp4)
 
 ## Quick Start
 
