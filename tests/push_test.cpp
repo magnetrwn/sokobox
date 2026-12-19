@@ -88,6 +88,14 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
 
 static void test_gems(IsometricView& iso, MergedTexture& merged) {
     auto set = LevelSet::read("levels/test_demo_levels");
+    const auto intermediate = LevelSet::read("levels/intermediate");
+    Puzzle lockpicking(intermediate.levels.at(1), iso, merged);
+    check(lockpicking.info.timeout == 480 && !lockpicking.info.hint.empty(),
+          "Missing Lockpicking timer or hint");
+    check(lockpicking.info.gem_goal() && lockpicking.targets() == 14 &&
+              lockpicking.gems[0].total == 14,
+          "Missing Lockpicking coins");
+
     Puzzle trail(set.levels[2], iso, merged);
     check(trail.info.gem_goal() && trail.targets() == 6 && !trail.progress(), "Missing trail pickups");
     for (int frame = 0; frame < 9; ++frame) {
@@ -333,12 +341,13 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     move(coin, KEY_D);
     check(coin.solved && coin.world.get(2, 1).has_shadow(), "Saved pickup lost its shadow");
 
-    loaded.open(LevelSet::read("levels/test_demo_levels"));
+    const auto starter = LevelSet::read("levels/test_demo_levels");
+    loaded.open(starter);
     loaded.save(root);
     library.scan(root);
     check(library.sets.size() == 2, "Imported set should be saved separately");
-    const auto& copy = library.sets[library.sets[0].levels.size() == 5 ? 0 : 1];
-    check(copy.levels.size() == 5 && copy.levels[2].gem_goal() && copy.levels[2].playable(),
+    const auto& copy = library.sets[library.sets[0].levels.size() == starter.levels.size() ? 0 : 1];
+    check(copy.levels.size() == starter.levels.size() && copy.levels[2].gem_goal() && copy.levels[2].playable(),
           "Saving a mixed set lost its gem goal");
     Puzzle saved(copy.levels[2], iso, merged);
     check(saved.targets() == 6 && saved.gems[1].total == 1, "Gem board did not round-trip");

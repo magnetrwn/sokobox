@@ -210,6 +210,8 @@ void goal_counts(const Puzzle& p, const IsometricView& view, float countSize) {
         const ImU32 colors[] = {yellow, blue, green, plain};
         const int frame = gem_frame();
         for (usize i = 0; i < gem_types.size(); ++i) {
+            if (!p.gems[i].total)
+                continue;
             const auto& gem = gem_types[i];
             groups[count++] = {gem.name, gem.sprite() + frame, colors[i], p.gems[i].collected,
                                p.gems[i].total, {}};
