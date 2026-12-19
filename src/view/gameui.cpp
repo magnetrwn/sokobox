@@ -199,7 +199,7 @@ struct GoalGroup {
     const char* status;
 };
 
-void goal_counts(const Puzzle& p, const IsometricView& view, float countSize) {
+void goal_counts(const Puzzle& p, const IsometricView& view, float countSize, float right) {
     constexpr ImU32 red = IM_COL32(255, 131, 117, 255), green = IM_COL32(108, 235, 194, 255),
                     blue = IM_COL32(100, 202, 255, 255), yellow = IM_COL32(255, 201, 97, 255),
                     plain = IM_COL32(255, 243, 210, 255);
@@ -243,7 +243,7 @@ void goal_counts(const Puzzle& p, const IsometricView& view, float countSize) {
         labelWidth = std::max(labelWidth, text_width(groups[i].label, labelSize));
     const float countOffset = labelWidth + 6 + countSide;
     const float groupWidth = iconColumn + std::max(countOffset + countSide, gateWidth);
-    const float step = std::min(groupWidth + 32, floorf((width() - 228) / count));
+    const float step = std::min(groupWidth + 32, floorf((right - 110) / count));
     const float scale = std::clamp((step - 6) / groupWidth, 0.5f, 1.f);
     const float y = height() - 32;
     const auto& atlas = view.atlas_ref(gems ? Gem::atlas : 0);
@@ -435,7 +435,11 @@ Command GameUI::hud(const Puzzle& p) {
     const float labelCenter = split + (countSide - numberWidth) / 4;
     centered(labelCenter, h - 57, p.info.gem_goal() ? "Gems" : "Boxes", skin.cream, 17);
     draw_count(split, h - 21, p.progress(), p.targets(), skin.cream, skin.gold, countSize);
-    goal_counts(p, view, countSize);
+    const float undoX = w - 206;
+    goal_counts(p, view, countSize, undoX - 14);
+    if (button("Undo", undoX, h - 52, 86, 36, false, p.can_undo()) ||
+        (p.can_undo() && IsKeyPressed(KEY_Z)))
+        return Command::Undo;
     const bool hasHint = !p.info.hint.empty();
     if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36, false, hasHint) ||
         (hasHint && IsKeyPressed(KEY_H)))

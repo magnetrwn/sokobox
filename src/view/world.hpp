@@ -264,6 +264,17 @@ struct WorldTransition {
 class World {
 private:
     std::vector<WorldElement> world;
+
+    // One contiguous log across moves. Only the first write to each cell
+    // records its original stack, even if several effects touch it.
+    struct CellChange {
+        usize index;
+        WorldElement previous;
+    };
+    std::vector<CellChange> changes;
+    std::vector<bool> recorded;
+    usize change_start = USIZEMAX;
+
     std::vector<WorldTransition> tile_transitions;
     WorldTransition player_transition;
     // The animation spans tile boundaries. Only a stop resets its phase.
@@ -297,8 +308,11 @@ public:
     StaticTileCache& cache() { return cache_; }
     const StaticTileCache& cache() const { return cache_; }
 
-    void set(usize x, usize y, WorldElement elem) { world[y * w + x] = elem; cache_.dirty(); }
-    void unset(usize x, usize y) { world[y * w + x] = WorldElement(); cache_.dirty(); }
+    usize begin_changes();
+    void end_changes();
+    void undo_changes(usize start);
+    void set(usize x, usize y, WorldElement elem);
+    void unset(usize x, usize y) { set(x, y, WorldElement()); }
 
     void toggle_batch_statics() { batch_statics_debug_ = !batch_statics_debug_; }
     bool batch_statics_debug() const { return batch_statics_debug_; }

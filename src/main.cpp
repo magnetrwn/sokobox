@@ -159,6 +159,9 @@ struct Game {
             command = ui.levelIndex < levels.size() ? Command::Load : Command::Browse;
         }
         switch (command) {
+        case Command::Undo:
+            puzzle->undo();
+            break;
         case Command::Exit:
             quit = true;
             break;

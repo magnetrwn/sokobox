@@ -36,7 +36,7 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
     }
     if (!targets())
         throw std::runtime_error(info.gem_goal() ? "Gem level has no pickups" : "Box level has no targets");
-    update_gates(false);
+    update_gates(GateUpdate::Spawn);
     auto spawn = world.get(info.x, info.y);
     if (!spawn.player_can_enter())
         throw std::runtime_error("Player start is blocked");
@@ -44,7 +44,7 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
     update_goal();
 }
 
-void Puzzle::update_gates(bool animate) {
+void Puzzle::update_gates(GateUpdate mode) {
     matched = 0;
     for (auto& c : colors)
         c.matched = c.open = 0;
@@ -60,10 +60,17 @@ void Puzzle::update_gates(bool animate) {
         const auto& cell = world.data()[index];
         int tile = cell.stacked_tiles[0], color = (tile - 45) % 5;
         auto& circuit = colors[color];
+        // The restored stacks already contain the exact gate states, including
+        // gates held open by an occupant. Only recount them for the HUD.
+        if (mode == GateUpdate::Restore) {
+            if (tile >= 50)
+                ++circuit.open;
+            continue;
+        }
         // Derive the desired state from the level on every check, even after a delayed close.
         // On load the player hasn't been added to the stack yet.
         const bool occupied = cell.stacked_tiles[1] != WorldElement::END ||
-                              (!animate && initially_open && index == info.y * info.width + info.x);
+                              (mode == GateUpdate::Spawn && initially_open && index == info.y * info.width + info.x);
         const bool open = occupied || (initially_open != circuit.active());
         if (open)
             ++circuit.open;
@@ -71,7 +78,7 @@ void Puzzle::update_gates(bool animate) {
             continue;
         usize x = index % info.width, y = index / info.width;
         WorldElement end = El(0, (open ? 50 : 45) + color);
-        if (!animate)
+        if (mode == GateUpdate::Spawn)
             world.set(x, y, end);
         else {
             world.unset(x, y);
@@ -114,9 +121,18 @@ void Puzzle::advance(double dt, double tick_duration, bool running) {
 
 void Puzzle::input(bool running) {
     if (!world.is_tile_moving() && !world.is_player_moving() && !solved && !expired) {
+        const usize start = world.begin_changes();
+        const usize x = player.get_x(), y = player.get_y();
         player.step(running);
-        if (world.is_player_moving())
+        if (world.is_player_moving()) {
+            UndoEntry entry{start, x, y, {}};
+            for (usize i = 0; i < gems.size(); ++i)
+                entry.collected[i] = gems[i].collected;
+            history.push_back(entry);
             ++moves;
+        } else {
+            world.end_changes();
+        }
     }
     world.set_player_running(running);
 }
@@ -125,7 +141,27 @@ void Puzzle::tick() {
     bool moving = world.is_player_moving() || world.is_tile_moving();
     world.step_transitions();
     if (moving && !world.is_player_moving() && !world.is_tile_moving()) {
-        update_gates(true);
+        update_gates(GateUpdate::Move);
         update_goal();
+        if (!world.is_tile_moving())
+            world.end_changes();
     }
+}
+
+void Puzzle::undo() {
+    if (!can_undo())
+        return;
+    const auto& entry = history.back();
+    world.undo_changes(entry.change_start);
+    player.restore_position(entry.x, entry.y);
+    pickups.collected = 0;
+    for (usize i = 0; i < gems.size(); ++i) {
+        gems[i].collected = entry.collected[i];
+        pickups.collected += gems[i].collected;
+    }
+    update_gates(GateUpdate::Restore);
+    transition_time = 0;
+    solved = false;
+    --moves;
+    history.pop_back();
 }

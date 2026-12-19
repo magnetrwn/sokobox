@@ -3,7 +3,7 @@
 #include "editor.hpp"
 
 enum class Screen { Main, Levels, Options, Play, Edit };
-enum class Command { None, Browse, Load, Exit, Home, Options, Restart, Next, Edit, Test };
+enum class Command { None, Browse, Load, Exit, Home, Options, Restart, Undo, Next, Edit, Test };
 
 class GameUI {
     const IsometricView& view;

@@ -58,6 +58,11 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
         move(first, key);
     check(first.solved && first.moves == 8, "First level failed");
 
+    first.undo();
+    check(!first.solved && first.moves == 7 && first.matched == 1, "Undo did not reopen level");
+    move(first, KEY_S);
+    check(first.solved, "Could not complete the level again after undo");
+
     Puzzle retry(set.levels[0], iso, merged);
     for (int key : {KEY_S, KEY_A, KEY_S, KEY_D})
         move(retry, key);
@@ -128,6 +133,12 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
     check(trail.solved && trail.gems[0].collected == 3 && trail.gems[1].collected == 1 &&
               trail.gems[2].collected == 1 && trail.gems[3].collected == 1, "Trail totals incorrect");
 
+    trail.undo();
+    check(!trail.solved && trail.progress() == 5 && trail.gems[3].collected == 0 &&
+              trail.world.get(1, 5).is_pickup(), "Undo lost the last star");
+    move(trail, KEY_A);
+    check(trail.solved, "Could not collect the restored star");
+
     Puzzle vault(set.levels[3], iso, merged);
     move(vault, KEY_S);
     move(vault, KEY_S);
@@ -189,6 +200,11 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
         check(cell.has_shadow() && cell.is_player(1) && cell.stack_size() == 2 &&
                   game.gems[1].collected == 1 && !game.solved && !game.matched,
               "Collecting the gem changed its shadow or completed the wrong goal");
+        game.undo();
+        check(game.world.get(6, 3).has_shadow() && game.world.get(6, 3).is_pickup() &&
+                  !game.gems[1].collected && !game.pickups.collected,
+              "Undo lost the covered shadow or its pickup");
+        move(game, KEY_S);
         move(game, KEY_W);
         check(game.world.get(6, 3).is_walkable(), "Shadow did not clear after departure");
         for (int key : {KEY_A, KEY_A, KEY_S, KEY_D})
@@ -223,6 +239,17 @@ static void test_opposite_gates(IsometricView& iso, MergedTexture& merged) {
     check(!open(0, 0) && open(1, 0) && open(5, 3) && game.world.get(2, 0).stacked_tiles[0] == 52,
           "Breaking the match did not restore the placed gates");
 
+    game.undo();
+    check(open(0, 0) && !open(1, 0) && !open(5, 3) && game.colors[0].active() &&
+              !game.world.is_tile_moving(), "Undo animated gates or lost a match");
+    game.undo();
+    game.undo();
+    check(open(5, 3) && game.world.get(5, 3).is_player(1) && game.colors[0].open == 2,
+          "Undo closed a gate under the player");
+    game.undo();
+    check(!open(0, 0) && open(1, 0) && game.world.get(5, 3).is_walkable_movable_stack() &&
+              !game.matched && !game.world.is_tile_moving(), "Undo lost the crate on an open gate");
+
     editor.paint(6, 3, 35);
     editor.paint(4, 3, 50);
     Puzzle loaded(editor.level(), iso, merged, &editor.board());
@@ -231,6 +258,72 @@ static void test_opposite_gates(IsometricView& iso, MergedTexture& merged) {
           "Prefilled shadows should invert only unoccupied gates");
     move(loaded, KEY_W);
     check(loaded.colors[0].open == 2, "Spawn gate did not close after departure");
+    direction = KEY_S;
+}
+
+static void test_undo(IsometricView& iso, MergedTexture& merged) {
+    const auto set = LevelSet::read("levels/test_demo_levels");
+    Puzzle game(set.levels[0], iso, merged);
+    const auto& board = game.world;
+    const std::vector<WorldElement> start(board.data(), board.data() + board.size());
+    auto check_start = [&] {
+        check(!game.can_undo() && !game.moves && !game.matched && !game.colors[0].open &&
+                  !board.is_tile_moving() && !board.is_player_moving() &&
+                  game.player.get_x() == game.info.x && game.player.get_y() == game.info.y &&
+                  std::equal(start.begin(), start.end(), board.data()), "Did not restore initial state");
+    };
+    game.undo();
+    check_start();
+    direction = KEY_S;
+    game.input(true);
+    game.tick();
+    game.undo(); // Mid-push.
+    check_start();
+    game.input(true);
+    while (board.is_player_moving())
+        game.tick();
+    check(board.is_tile_moving(), "Expected an opening gate");
+    game.undo();
+    game.tick(); // A cancelled gate must never finish writing.
+    check_start();
+    game.elapsed = 42.5;
+    for (int i = 0; i < 512; ++i) {
+        move(game, KEY_W);
+        move(game, KEY_S);
+    }
+    for (int i = 0; i < 1024; ++i) {
+        check(game.can_undo() && game.moves == 1024 - i, "Lost move history");
+        game.undo();
+    }
+    check_start();
+    check(game.elapsed == 42.5, "Undo rewound time");
+
+    Puzzle vault(set.levels[3], iso, merged);
+    move(vault, KEY_S);
+    move(vault, KEY_S);
+    vault.input(); // Blocked push into a coin.
+    vault.undo();
+    check(vault.moves == 1 && !vault.colors[0].open, "Blocked move consumed an undo");
+    vault.expired = true;
+    vault.undo();
+    check(!vault.can_undo() && vault.expired && vault.moves == 1, "Undo bypassed timeout");
+
+    // Overlapping area effects must save each original stack exactly once.
+    World area(3, 3, iso, merged);
+    for (usize i = 0; i < area.size(); ++i)
+        area.set(i % 3, i / 3, El({0}, {u8(i), WorldElement::SKIP, 14, WorldElement::END}));
+    const auto mark = area.begin_changes();
+    for (usize i = 0; i < area.size(); ++i) {
+        area.unset(i % 3, i / 3);
+        area.set(i % 3, i / 3, El(0, 18));
+    }
+    area.end_changes();
+    check(area.begin_changes() - mark == area.size(), "Duplicate cell changes in history");
+    area.end_changes();
+    area.undo_changes(mark);
+    for (usize i = 0; i < area.size(); ++i)
+        check(area.get(i % 3, i / 3) == WorldElement(El({0}, {u8(i), WorldElement::SKIP, 14, WorldElement::END})),
+              "Area undo lost a stack");
     direction = KEY_S;
 }
 
@@ -401,6 +494,9 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     check(!game.world.is_player_moving() && game.player.get_x() == 0,
           "Held movement continued through the board edge");
     pose(0, 0);
+    game.undo();
+    check(game.moves == 8 && game.player.get_x() == 1, "Sprint undo crossed a tile boundary");
+    pose(1, 0);
 
     // A held push must wait for the gate animation before starting another move.
     Puzzle gate(LevelSet::read("levels/test_demo_levels").levels[0], iso, merged);
@@ -579,6 +675,7 @@ static void test_pushes(float size, const char* root) {
         test_levels(iso, merged);
         test_gems(iso, merged);
         test_opposite_gates(iso, merged);
+        test_undo(iso, merged);
         if (root)
             test_editor(iso, merged, root);
     }

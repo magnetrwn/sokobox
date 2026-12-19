@@ -19,9 +19,13 @@ public:
           INV_STEPS(1.0f / static_cast<f32>(STEPS)),
           world(world) {}
 
-    void set(usize x, usize y) {
+    // Undo restores the player sprite as part of the original tile stack.
+    void restore_position(usize x, usize y) {
         pl_x = x;
         pl_y = y;
+    }
+    void set(usize x, usize y) {
+        restore_position(x, y);
         auto cell = world.get(x, y);
         if (!cell.player_can_enter()) cell = WorldElement();
         cell.push_end(El::PLAYER_IDLE());

@@ -155,6 +155,43 @@ void World::draw() const {
     if (in_raw) cache_.end_raw_draw();
 }
 
+usize World::begin_changes() {
+    recorded.resize(world.size());
+    change_start = changes.size();
+    return change_start;
+}
+
+void World::set(usize x, usize y, WorldElement elem) {
+    const usize index = y * w + x;
+    if (change_start != USIZEMAX && !recorded[index]) {
+        changes.push_back({index, world[index]});
+        recorded[index] = true;
+    }
+    world[index] = elem;
+    cache_.dirty();
+}
+
+void World::end_changes() {
+    // Clear just this move's bits, independent of the size of the level.
+    for (usize i = change_start; i < changes.size(); ++i)
+        recorded[changes[i].index] = false;
+    change_start = USIZEMAX;
+}
+
+void World::undo_changes(usize start) {
+    // A move may still be animating. Discard its pending writes as well.
+    end_changes();
+    player_transition.clear();
+    tile_transitions.clear();
+    player_ticks = 0;
+    while (changes.size() > start) {
+        const auto& change = changes.back();
+        world[change.index] = change.previous;
+        changes.pop_back();
+    }
+    cache_.dirty();
+}
+
 void World::step_animations() {
     bool changed = false;
     for (WorldElement& elem : world)

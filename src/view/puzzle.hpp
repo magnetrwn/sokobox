@@ -12,6 +12,12 @@ struct GemCount {
 };
 
 class Puzzle {
+    struct UndoEntry {
+        usize change_start, x, y;
+        std::array<usize, gem_types.size()> collected;
+    };
+    std::vector<UndoEntry> history;
+
     struct Gate {
         usize index;
         bool initially_open;
@@ -19,7 +25,8 @@ class Puzzle {
     std::vector<usize> shadows;
     std::vector<Gate> gates;
     double transition_time = 0;
-    void update_gates(bool animate);
+    enum class GateUpdate { Spawn, Move, Restore };
+    void update_gates(GateUpdate mode);
     void update_goal();
 
   public:
@@ -36,6 +43,8 @@ class Puzzle {
     usize targets() const { return info.gem_goal() ? pickups.total : shadows.size(); }
     usize progress() const { return info.gem_goal() ? pickups.collected : matched; }
     void advance(double dt, double tick_duration, bool running);
+    bool can_undo() const { return !expired && !history.empty(); }
+    void undo();
     void input(bool running = false);
     void tick();
 };
