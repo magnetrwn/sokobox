@@ -10,13 +10,13 @@ constexpr static i64 DIR_OFFSETS[4][2] = {
 constexpr static KeyboardKey WASD_KEYS[] = {KEY_W, KEY_D, KEY_A, KEY_S};
 constexpr static KeyboardKey WQAS_KEYS[] = {KEY_W, KEY_S, KEY_Q, KEY_A};
 
-void ActionManager::step(bool running) {
+int ActionManager::step(bool running, int direction) {
     if (world.is_player_moving())
-        return;
+        return -1;
 
     const auto& keys = layout == MovementLayout::WQAS ? WQAS_KEYS : WASD_KEYS;
-    for (usize i = 0; i < 4; ++i) {
-        if (!IsKeyDown(keys[i]))
+    for (int i = 0; i < 4; ++i) {
+        if (direction < 0 ? !IsKeyDown(keys[i]) : direction != i)
             continue;
 
         const i64 dx = DIR_OFFSETS[i][0], dy = DIR_OFFSETS[i][1];
@@ -58,6 +58,7 @@ void ActionManager::step(bool running) {
             increment, sprite, floor, STEPS));
         pl_x = x;
         pl_y = y;
-        break;
+        return i;
     }
+    return -1;
 }

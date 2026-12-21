@@ -97,23 +97,18 @@ struct Game {
         if (ui.screen == Screen::Play) {
             Puzzle& game = *puzzle;
             const float dt = GetFrameTime();
-            const bool running = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-            if (!game.solved && !game.expired) {
-                game.elapsed += dt;
-                if (game.info.timeout && game.elapsed >= game.info.timeout) {
-                    game.elapsed = game.info.timeout;
-                    game.expired = true;
-                }
+            if (!game.finished()) {
+                game.advance(dt, LOOP_TRANSITION_STEP_TRIG, IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT));
+                const bool running = game.running();
                 animation += dt * (running ? 2 : 1);
                 if (animation >= LOOP_ANIMATION_STEP_TRIG) {
                     game.world.step_animations();
                     animation = 0;
                 }
-                game.advance(dt, LOOP_TRANSITION_STEP_TRIG, running);
             }
 
             const bool overBoard = GetMouseY() > top_bar && GetMouseY() < WINDOW_H - (ui.hint ? 136 : 67) &&
-                                   !game.solved && !game.expired;
+                                   !game.finished();
             const float wheel = overBoard ? GetMouseWheelMove() : 0.f;
             if (wheel != 0) {
                 const float next = wheel_zoom(zoom, wheel, 1.1f, 0.4f, max_zoom);
@@ -140,7 +135,7 @@ struct Game {
                 isometric.target_camera(center);
                 following = zoom > fit_scale(game.info, TILES_SCALE);
             }
-            const float speed = game.player.tiles_per_tick() * (running ? 2.f : 1.f) / LOOP_TRANSITION_STEP_TRIG;
+            const float speed = game.player.tiles_per_tick() * (game.running() ? 2.f : 1.f) / game.tick_seconds();
             isometric.step_camera(dt, 0, following ? speed : 0.f, top_bar);
             if (IsKeyPressed(KEY_F9))
                 game.world.toggle_batch_statics();

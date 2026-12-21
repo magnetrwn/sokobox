@@ -96,6 +96,79 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
     direction = KEY_S;
 }
 
+static void test_replays(IsometricView& iso, MergedTexture& merged, const std::string& root) {
+    auto set = LevelSet::read("levels/test_demo_levels");
+    auto level = set.levels[0];
+    Puzzle game(level, iso, merged);
+    constexpr double tick = .0375;
+    auto frame = [&](int key, double dt, bool sprint = false) {
+        direction = key;
+        game.advance(dt, tick, sprint);
+    };
+    frame(KEY_NULL, .5);
+    frame(KEY_S, tick * 2);
+    frame(KEY_NULL, tick * 1.5, true); // Undo during the opening gate.
+    game.undo();
+    frame(KEY_S, .01, true);
+    frame(KEY_NULL, .4);
+    for (int key : {KEY_W, KEY_D, KEY_D, KEY_D, KEY_W, KEY_D, KEY_S}) {
+        frame(key, .015);
+        frame(KEY_NULL, .4, key == KEY_W);
+    }
+    check(game.solved && game.moves == 8, "Recording did not complete");
+    game.undo();
+    frame(KEY_S, .02);
+    frame(KEY_NULL, .3);
+    const auto recording = game.completed_replay(set.name);
+    const auto folder = root + "-replays";
+    const auto file = recording.save(folder);
+    check(recording.save(folder) != file, "Replay overwrote another save");
+    ReplayLibrary library;
+    library.scan(folder);
+    check(library.entries.size() == 2 && library.entries[0].info.moves == 8, "Missing replay metadata");
+    for (double dt : {1./144, 1./30, .67, 10.}) {
+        Puzzle watch(level, iso, merged, nullptr, Replay::read(file));
+        watch.player.layout = MovementLayout::WQAS;
+        direction = KEY_A;
+        for (int i = 0; i < 2000 && !watch.finished(); ++i)
+            watch.advance(dt, .09, true);
+        check(watch.finished() && watch.solved && watch.moves == game.moves &&
+                  watch.player.get_x() == game.player.get_x() && watch.matched == game.matched &&
+                  std::abs(watch.elapsed - game.elapsed) < .000001, "Playback drifted");
+    }
+    ++level.timeout;
+    bool rejected = false;
+    try { Puzzle mismatch(level, iso, merged, nullptr, recording); }
+    catch (const std::exception&) { rejected = true; }
+    check(rejected, "Changed level rules accepted");
+    std::ofstream(file, std::ios::app | std::ios::binary).put('x');
+    rejected = false;
+    try { Replay::read(file); } catch (const std::exception&) { rejected = true; }
+    check(rejected, "Damaged replay accepted");
+
+    Editor editor(iso, merged);
+    editor.level().type = "gem";
+    editor.paint(4, 3, first_item_brush);
+    editor.paint(5, 3, 1);
+    editor.paint(6, 3, first_gem_brush);
+    Puzzle nitro(editor.level(), iso, merged, &editor.board());
+    direction = KEY_NULL;
+    for (int i = 0; i < 2; ++i) {
+        control = true;
+        nitro.advance(.05, tick, false);
+        control = false;
+        nitro.advance(.04, tick, false);
+        if (!i) nitro.undo();
+    }
+    nitro.advance(.3, tick, false);
+    direction = KEY_D;
+    nitro.advance(.5, tick, true);
+    Puzzle watch(editor.level(), iso, merged, &editor.board(), nitro.completed_replay("Test"));
+    watch.advance(5., tick, false);
+    check(watch.finished() && watch.solved && !watch.items[0] && watch.moves == 2, "Nitro replay failed");
+    direction = KEY_S;
+}
+
 static void test_movement_layouts(IsometricView& iso, MergedTexture& merged) {
     Editor editor(iso, merged);
     editor.paint(0, 0, 40);
@@ -848,8 +921,10 @@ static void test_pushes(float size, const char* root) {
         test_gems(iso, merged);
         test_opposite_gates(iso, merged);
         test_undo(iso, merged);
-        if (root)
+        if (root) {
+            test_replays(iso, merged, root);
             test_editor(iso, merged, root);
+        }
     }
     World world(8, 8, iso, merged);
     ActionManager input(world);

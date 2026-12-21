@@ -18,8 +18,8 @@ private:
 public:
     MovementLayout layout = MovementLayout::WASD;
 
-    ActionManager(World& world) 
-        : STEPS(util::cfg_f32("Settings.Timing", "ACTION_STEPS")),
+    ActionManager(World& world, usize steps = 0)
+        : STEPS(steps ? steps : util::cfg_f32("Settings.Timing", "ACTION_STEPS")),
           INV_STEPS(1.0f / static_cast<f32>(STEPS)),
           world(world) {}
 
@@ -39,7 +39,9 @@ public:
     usize get_x() const { return pl_x; }
     usize get_y() const { return pl_y; }
 
-    void step(bool running = false);
+    usize steps() const { return STEPS; }
+    // Return the accepted world direction. Playback supplies one instead of polling keys.
+    int step(bool running = false, int direction = -1);
 };
 
 #endif

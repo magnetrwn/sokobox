@@ -1,9 +1,11 @@
 #include "puzzle.hpp"
 #include "serializer.hpp"
 
-Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged, const World* preview)
-    : info(level), world(preview ? preview->width() : 0, preview ? preview->height() : 0, iso, merged),
-      player(world) {
+Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged, const World* preview,
+               Replay recording)
+    : replay(std::move(recording)), playback(!replay.events.empty()), info(level),
+      world(preview ? preview->width() : 0, preview ? preview->height() : 0, iso, merged),
+      player(world, replay.info.steps) {
     if (!info.playable())
         throw std::runtime_error("Unsupported level");
     if (preview)
@@ -14,6 +16,19 @@ Puzzle::Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged
         world.size() != info.width * info.height || world.is_oob(info.x, info.y))
         throw std::runtime_error("Board dimensions disagree with levelset.ini");
     world.validate_sprites();
+    const auto fingerprint = Replay::fingerprint(info, world);
+    if (playback) {
+        if (replay.info.fingerprint != fingerprint)
+            throw std::runtime_error("Replay needs the original level.");
+        if (info.timeout && replay.info.duration > u64(info.timeout) * 1000000)
+            throw std::runtime_error("Replay exceeds the level time limit.");
+    } else {
+        replay.info.fingerprint = fingerprint;
+        replay.info.steps = player.steps();
+        replay.info.level = info.name;
+        replay.info.id = info.id;
+        replay.info.tickUs = std::lround(util::cfg_f32("Settings.Timing", "LOOP_TRANSITION_STEP_TRIG") * 1e6);
+    }
     for (usize i = 0; i < world.size(); ++i) {
         auto& cell = world.data()[i];
         cell.randomize_item_frames();
@@ -118,21 +133,34 @@ void Puzzle::update_goal() {
 }
 
 void Puzzle::advance(double dt, double tick_duration, bool running) {
-    if (solved || expired)
+    if (finished()) return;
+    if (playback) {
+        play(dt);
         return;
-
+    }
+    if (info.timeout && elapsed + dt >= info.timeout) {
+        elapsed = info.timeout;
+        expired = true;
+        return;
+    }
+    replay.info.tickUs = std::lround(tick_duration * 1e6);
+    if (running != sprint) {
+        sprint = running;
+        log_event(sprint ? Action::Sprint : Action::Walk);
+    }
     // Poll edges once per frame, even when sprinting advances several ticks.
     select_item();
     input(running);
+    elapsed += dt;
     transition_time += dt * (running ? 2 : 1);
-    while (transition_time >= tick_duration && (world.is_player_moving() || world.is_tile_moving())) {
+    while (transition_time >= tick_duration && busy()) {
         transition_time -= tick_duration;
         tick();
         // Resolve gates and completion before starting the next held move.
         // Never render the temporary idle tile between consecutive moves.
         input(running);
     }
-    if (!world.is_player_moving() && !world.is_tile_moving())
+    if (!busy())
         transition_time = 0;
 }
 
@@ -165,6 +193,7 @@ void Puzzle::record_action(usize start, usize x, usize y) {
 
 void Puzzle::use_item(Item item) {
     const usize x = player.get_x(), y = player.get_y();
+    log_event(Action::Nitro);
     record_action(world.begin_changes(), x, y);
     --items[static_cast<usize>(item)];
     if (item == Item::Nitro)
@@ -189,29 +218,36 @@ void Puzzle::use_nitro(usize x, usize y) {
 }
 
 void Puzzle::input(bool running) {
-    if (!world.is_tile_moving() && !world.is_player_moving() && !solved && !expired) {
+    if (!busy() && !solved && !expired) {
         if (pending_item >= 0) {
             use_item(static_cast<Item>(pending_item));
             pending_item = -1;
         } else if (!ctrl_held && !wait_for_release) {
-            const usize start = world.begin_changes();
-            const usize x = player.get_x(), y = player.get_y();
-            player.step(running);
-            if (world.is_player_moving()) {
-                record_action(start, x, y);
-                ++moves;
-            } else {
-                world.end_changes();
-            }
+            begin_move(running);
         }
     }
     world.set_player_running(running);
 }
 
+bool Puzzle::begin_move(bool running, int direction) {
+    const usize start = world.begin_changes();
+    const usize x = player.get_x(), y = player.get_y();
+    const int accepted = player.step(running, direction);
+    if (accepted < 0) {
+        world.end_changes();
+        return false;
+    }
+    log_event(static_cast<Action>(accepted));
+    record_action(start, x, y);
+    ++moves;
+    return true;
+}
+
 void Puzzle::tick() {
-    bool moving = world.is_player_moving() || world.is_tile_moving();
+    const bool moving = busy();
+    if (moving) ++ticks;
     world.step_transitions();
-    if (moving && !world.is_player_moving() && !world.is_tile_moving()) {
+    if (moving && !busy()) {
         update_gates(GateUpdate::Move);
         update_goal();
         if (!world.is_tile_moving())
@@ -222,6 +258,7 @@ void Puzzle::tick() {
 void Puzzle::undo() {
     if (!can_undo())
         return;
+    log_event(Action::Undo);
     const auto& entry = history.back();
     world.undo_changes(entry.change_start);
     player.restore_position(entry.x, entry.y);
@@ -238,4 +275,66 @@ void Puzzle::undo() {
     selection = no_selection;
     pending_item = -1;
     history.pop_back();
+}
+
+void Puzzle::log_event(Action action) {
+    if (playback) return;
+    replay.events.push_back({u64(std::llround(elapsed * 1e6)), ticks, action});
+    ticks = 0;
+}
+
+Replay Puzzle::completed_replay(const std::string& set) const {
+    if (!solved || playback)
+        throw std::runtime_error("Complete the level to save a replay.");
+    auto result = replay;
+    result.info.set = set;
+    result.info.duration = std::llround(elapsed * 1e6);
+    result.info.moves = moves;
+    result.events.push_back({result.info.duration, ticks, Action::Finish});
+    return result;
+}
+
+void Puzzle::play(double dt) {
+    const double target = std::min(elapsed + dt, replay.info.duration / 1e6);
+    auto check = [](bool ok) {
+        if (!ok) throw std::runtime_error("Replay diverged from the recorded run.");
+    };
+    while (cursor < replay.events.size()) {
+        const auto& event = replay.events[cursor];
+        const double at = event.us / 1e6;
+        const double until = std::min(at, target);
+        transition_time += (until - elapsed) * (sprint ? 2 : 1);
+        elapsed = until;
+        // Interpolate between actions, snapping to the recorded tick boundary
+        // before applying one. Undo can interrupt a push or gate mid-animation.
+        while (ticks < event.ticks && (until == at || transition_time >= tick_seconds())) {
+            check(busy());
+            transition_time = std::max(0., transition_time - tick_seconds());
+            tick();
+        }
+        if (!busy()) transition_time = 0;
+        if (until < at) break;
+        ticks = 0;
+        switch (event.action) {
+        case Action::NE: case Action::SE: case Action::NW: case Action::SW:
+            check(!solved && !busy() && begin_move(sprint, int(event.action)));
+            break;
+        case Action::Sprint: case Action::Walk:
+            sprint = event.action == Action::Sprint;
+            world.set_player_running(sprint);
+            break;
+        case Action::Nitro:
+            check(!solved && !busy() && items[usize(Item::Nitro)]);
+            use_item(Item::Nitro);
+            break;
+        case Action::Undo:
+            check(can_undo());
+            undo();
+            break;
+        case Action::Finish:
+            check(solved && !busy() && moves == replay.info.moves);
+            break;
+        }
+        ++cursor;
+    }
 }

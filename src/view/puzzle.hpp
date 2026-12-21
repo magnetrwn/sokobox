@@ -1,6 +1,6 @@
 #pragma once
 #include "actionmgr.hpp"
-#include "levelset.hpp"
+#include "replay.hpp"
 
 struct Circuit {
     usize matched = 0, targets = 0, gates = 0, open = 0;
@@ -47,6 +47,14 @@ class Puzzle {
     void use_item(Item item);
     void use_nitro(usize x, usize y);
     void record_action(usize start, usize x, usize y);
+    Replay replay;
+    usize cursor = 0;
+    u16 ticks = 0;
+    bool playback = false, sprint = false;
+    bool busy() const { return world.is_player_moving() || world.is_tile_moving(); }
+    void log_event(Action action);
+    bool begin_move(bool running, int direction = -1);
+    void play(double dt);
     double transition_time = 0;
     enum class GateUpdate { Spawn, Move, Restore };
     void update_gates(GateUpdate mode);
@@ -64,7 +72,13 @@ class Puzzle {
     usize moves = 0, matched = 0;
     double elapsed = 0;
     bool solved = false, expired = false;
-    Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged, const World* preview = nullptr);
+    Puzzle(const LevelInfo& level, IsometricView& iso, MergedTexture& merged, const World* preview = nullptr,
+           Replay recording = {});
+    Replay completed_replay(const std::string& set) const;
+    bool watching() const { return playback; }
+    bool running() const { return sprint; }
+    bool finished() const { return playback ? cursor == replay.events.size() : solved || expired; }
+    double tick_seconds() const { return replay.info.tickUs / 1e6; }
     usize targets() const { return info.gem_goal() ? pickups.total : shadow_count; }
     usize progress() const { return info.gem_goal() ? pickups.collected : matched; }
     void advance(double dt, double tick_duration, bool running);
