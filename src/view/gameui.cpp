@@ -572,17 +572,17 @@ Command GameUI::hud(const Puzzle& p) {
                  skin.gold, 32);
         centered(cx, cy - 22, std::to_string(p.moves) + " moves", skin.cream);
         ui::PushID("level-result");
-        const bool next = p.solved && !testing && !p.watching();
-        const bool primary = button(p.watching() ? "Replay again" : next ? "Continue" : "Retry",
-                                    cx - 170, cy + 30, 160, 44, true);
-        const bool leave = button(p.watching() ? "Replays" : testing ? "Editor" : "Levels",
-                                  cx + 10, cy + 30, 160, 44);
-        const bool store = save && button(replaySaved ? "Replay saved" : "Save Replay", cx - 170, cy + 90,
-                                          340, 40, false, !replaySaved);
+        const bool store = save && button(replaySaved ? "Replay saved" : "Save Replay",
+                                          cx - 170, cy + 30, 160, 44, false, !replaySaved);
+        const char* back = p.watching() ? "Replays" : testing ? "Editor" : save ? "Back" : "Levels";
+        const bool leave = button(back, cx + 10, cy + 30, 160, 44);
+        const bool primary = save
+            ? button(testing ? "Retry" : "Continue", cx - 170, cy + 90, 340, 44, true)
+            : button(p.watching() ? "Replay again" : "Retry", cx - 170, cy + 30, 160, 44, true);
         ui::PopID();
         if (!error.empty()) centered(cx, cy + 143, error, skin.gold, 16);
         if (store) return Command::SaveReplay;
-        if (primary) return next ? Command::Next : Command::Restart;
+        if (primary) return save && !testing ? Command::Next : Command::Restart;
         if (leave) return testing ? Command::Edit : Command::Browse;
     }
     return Command::None;
