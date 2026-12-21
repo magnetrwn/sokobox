@@ -1,5 +1,6 @@
 #include "movement.hpp"
 #include <cstdlib>
+#include <tuple>
 
 using Cell = TargetField::Cell;
 
@@ -45,32 +46,46 @@ void RobotMovement::step(World& world, Point origin, Point player, Point pushed,
         if (!body.sprite.is_robot())
             continue;
         const Point p = body.start;
-        // The vacated tile is an exit too. Prefer it when already in reach.
-        const Point next = adjacent(p, origin) ? origin : field.next(p);
-        if (next != p)
-            intents.push_back({id, next - p, field.distance(p)});
+        if (field.choices(p))
+            intents.push_back({id, field.distance(p), field.choices(p)});
     }
-    // Nearest first lets a line of robots follow the player. IDs are assigned
-    // in row-major order, giving contested tiles a deterministic tie break.
+    // Move the front of a line first. At equal distance, give robots with
+    // fewer routes first pick, then break ties in board order for replays.
     std::sort(intents.begin(), intents.end(), [](const MoveIntent& a, const MoveIntent& b) {
-        return a.distance != b.distance ? a.distance < b.distance : a.body < b.body;
+        return std::tie(a.distance, a.choices, a.body) < std::tie(b.distance, b.choices, b.body);
     });
     for (const auto& intent : intents)
-        resolve(intent);
+        resolve(intent, origin);
     animate(world, steps);
 }
 
-void RobotMovement::resolve(const MoveIntent& intent) {
+void RobotMovement::resolve(const MoveIntent& intent, Point origin) {
     auto& robot = bodies[intent.body];
-    const Point to = robot.position + intent.delta;
-    if (field.get(to) == Cell::Blocked)
+    Point to = robot.position;
+    // Evaluate occupancy after earlier moves. Prefer a free square over a
+    // push, then the player's vacated square over other equal routes.
+    auto priority = [&](Point p) {
+        return std::pair{occupant(p) < 0, p == origin};
+    };
+    for (int i = 0; i < intent.choices; ++i) {
+        const Point delta = field.next(robot.start, i) - robot.start;
+        const Point candidate = robot.position + delta;
+        if (field.get(candidate) == Cell::Blocked)
+            continue;
+        if (occupant(candidate) >= 0) {
+            const Point beyond = candidate + delta;
+            if (field.get(beyond) == Cell::Blocked || occupant(beyond) >= 0)
+                continue;
+        }
+        if (to == robot.position || priority(candidate) > priority(to))
+            to = candidate;
+    }
+    if (to == robot.position)
         return;
 
     const int other = occupant(to);
     if (other >= 0) {
-        const Point beyond = to + intent.delta;
-        if (field.get(beyond) == Cell::Blocked || occupant(beyond) >= 0)
-            return;
+        const Point beyond = to + (to - robot.position);
         bodies[other].position = beyond;
         occupant(beyond) = other;
     }

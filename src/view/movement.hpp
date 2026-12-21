@@ -12,8 +12,8 @@ class RobotMovement {
     };
     struct MoveIntent {
         int body;
-        Point delta;
         int distance;
+        int choices;
     };
     TargetField field;
     std::vector<Body> bodies;
@@ -21,7 +21,7 @@ class RobotMovement {
     std::vector<int> occupants;
     int width = 0;
     int& occupant(Point p) { return occupants[p.y * width + p.x]; }
-    void resolve(const MoveIntent& intent);
+    void resolve(const MoveIntent& intent, Point origin);
     void animate(World& world, usize steps) const;
 
 public:

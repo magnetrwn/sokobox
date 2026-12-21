@@ -978,6 +978,26 @@ static void test_robots(IsometricView& iso, MergedTexture& merged, const std::st
         }
     }
 
+    // One robot can only follow into the center. The other can also flank
+    // the player. Cover every facing and both sides, independent of ID order.
+    for (int key : {KEY_A, KEY_D, KEY_W, KEY_S}) {
+        const int dx = (key == KEY_D) - (key == KEY_A);
+        const int dy = (key == KEY_S) - (key == KEY_W);
+        for (int side : {-1, 1}) {
+            Editor flank(iso, merged);
+            flank.resize(3, 3);
+            flank.paint(1, 1, 55);
+            flank.paint(1 + dx, 1 + dy, 40);
+            flank.paint(1 - dx, 1 - dy, robot_brush);
+            const int x = 1 + side * dy, y = 1 - side * dx;
+            flank.paint(x, y, robot_brush);
+            Puzzle chase(flank.level(), iso, merged, &flank.board());
+            move(chase, key);
+            check(chase.world.get(1, 1).is_robot() && chase.world.get(x + dx, y + dy).is_robot(),
+                  "Robot pushed its partner instead of taking the free flank");
+        }
+    }
+
     Editor line(iso, merged);
     line.paint(0, 0, 40);
     for (int x : {1, 2, 3})
@@ -994,11 +1014,21 @@ static void test_robots(IsometricView& iso, MergedTexture& merged, const std::st
     line.paint(1, 3, -1);
     line.paint(2, 3, -1);
     line.paint(5, 3, robot_brush);
+    Puzzle split(line.level(), iso, merged, &line.board());
+    move(split, KEY_W);
+    check(split.world.get(4, 3).has_robot() && split.world.get(5, 2).has_robot(),
+          "Equal choices should favor the vacated square, then the open flank");
+
+    // With both flanks blocked, the second robot must still push the first.
+    line.paint(3, 2, 0);
+    line.paint(5, 2, 0);
     Puzzle clash(line.level(), iso, merged, &line.board());
     move(clash, KEY_W);
     check(clash.world.get(3, 3).has_robot() && clash.world.get(4, 3).has_robot() &&
           clash.world.get(5, 3).empty(), "Contested square did not resolve in board order");
 
+    line.paint(3, 2, -1);
+    line.paint(5, 2, -1);
     line.paint(5, 3, 35);
     line.paint(7, 3, robot_brush);
     Puzzle pushing(line.level(), iso, merged, &line.board());
