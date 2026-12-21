@@ -7,6 +7,8 @@
 
 enum class MovementLayout { WASD, WQAS };
 
+const KeyboardKey* movement_keys(MovementLayout layout);
+
 class ActionManager {
 private:
     const usize STEPS;

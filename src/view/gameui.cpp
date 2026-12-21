@@ -100,6 +100,48 @@ void hue_slider(const char* label, float left, float track, int& hue, int reset)
     ui::PopID();
 }
 
+void keymap(float x, float y, MovementLayout layout) {
+    centered(x, y - 254, "Keymap", skin.gold, 32);
+    constexpr float line = 22;
+    float top = y - 214, nextRow = top;
+    auto group = [&](int rows) {
+        const float h = 16 + line * rows;
+        rect(x - 198, top, 396, h, skin.panel);
+        nextRow = top + 10;
+        top += h + 10;
+    };
+    auto row = [&](const std::string& key, const char* action) {
+        text(x - 180, nextRow, key, skin.gold, 17);
+        text(x - 36, nextRow, action, skin.cream, 17);
+        nextRow += line;
+    };
+
+    const auto* keys = movement_keys(layout);
+    group(4);
+    row(std::string(1, keys[2]), "Move up-left");
+    row(std::string(1, keys[0]), "Move up-right");
+    row(std::string(1, keys[3]), "Move down-left");
+    row(std::string(1, keys[1]), "Move down-right");
+
+    group(6);
+    row("Shift", "Run");
+    row("Z", "Undo");
+    row("H", "Show / hide hint");
+    row("R", "Restart");
+    row("Esc", "Back");
+    row("Space", "Pause / resume replay");
+
+    group(3);
+    row("Hold Ctrl", "Select an item");
+    row("Ctrl + A / D", "Previous / next item");
+    row("Release Ctrl", "Use (select X to cancel)");
+
+    group(3);
+    row("Left drag", "Pan camera");
+    row("Wheel", "Zoom");
+    row("Right click", "Recenter camera");
+}
+
 void backdrop() {
     auto* draw = ui::GetWindowDrawList();
     const auto dusk = skin.dusk;
@@ -371,7 +413,8 @@ Command GameUI::home() {
 }
 
 Command GameUI::options() {
-    float x = width() / 2, y = height() / 2;
+    const float x = width() / 2 - 214, y = height() / 2;
+    rect(x - 178, y - 214, 356, 181, skin.panel);
     centered(x, y - 254, "Options", skin.gold, 32);
     if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 204, 320, 44))
         follow = !follow;
@@ -386,10 +429,10 @@ Command GameUI::options() {
     };
     layout_button(MovementLayout::WASD, "WASD", x - 80);
     layout_button(MovementLayout::WQAS, "WQAS", x + 48);
-    rect(x - 172, y - 31, 344, 142, skin.panel);
+    rect(x - 178, y - 23, 356, 150, skin.panel);
     auto colors = skin.settings;
-    hue_slider("Base hue", x - 160, y + 4, colors.base.hue, theme::defaultBase.hue);
-    hue_slider("Contrast hue", x - 160, y + 72, colors.contrast.hue, theme::defaultContrast.hue);
+    hue_slider("Base hue", x - 160, y + 14, colors.base.hue, theme::defaultBase.hue);
+    hue_slider("Contrast hue", x - 160, y + 82, colors.contrast.hue, theme::defaultContrast.hue);
     if (colors.base.hue != skin.settings.base.hue || colors.contrast.hue != skin.settings.contrast.hue) {
         theme::apply(colors);
         huesChanged = true;
@@ -398,11 +441,10 @@ Command GameUI::options() {
         saveFailed = !theme::save_hues(colors);
         huesChanged = false;
     }
+    keymap(width() / 2 + 194, y, layout);
     if (saveFailed)
-        centered(x, y + 244, "Could not save settings to sokobox.ini", skin.gold);
-    centered(x, y + 120, "Shift   Run     /     R   Restart     /     Z   Undo", skin.cream);
-    centered(x, y + 147, "Drag   Pan     /     Wheel   Zoom     /     Right click   Center", skin.muted);
-    return button("Back", x - 100, y + 187, 200, 44, true) ? Command::Home : Command::None;
+        centered(x, y + 145, "Could not save settings to sokobox.ini", skin.gold, 15);
+    return button("Back", x - 160, y + 188, 320, 44, true) ? Command::Home : Command::None;
 }
 
 Command GameUI::replay_rows() {

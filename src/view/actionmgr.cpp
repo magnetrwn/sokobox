@@ -10,11 +10,15 @@ constexpr static i64 DIR_OFFSETS[4][2] = {
 constexpr static KeyboardKey WASD_KEYS[] = {KEY_W, KEY_D, KEY_A, KEY_S};
 constexpr static KeyboardKey WQAS_KEYS[] = {KEY_W, KEY_S, KEY_Q, KEY_A};
 
+const KeyboardKey* movement_keys(MovementLayout layout) {
+    return layout == MovementLayout::WQAS ? WQAS_KEYS : WASD_KEYS;
+}
+
 int ActionManager::step(bool running, int direction) {
     if (world.is_player_moving())
         return -1;
 
-    const auto& keys = layout == MovementLayout::WQAS ? WQAS_KEYS : WASD_KEYS;
+    const auto* keys = movement_keys(layout);
     for (int i = 0; i < 4; ++i) {
         if (direction < 0 ? !IsKeyDown(keys[i]) : direction != i)
             continue;
