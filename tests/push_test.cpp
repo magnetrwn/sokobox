@@ -911,6 +911,99 @@ static void test_floor(Atlas& graphics, RenderTexture2D target) {
     }
 }
 
+static void test_robots(IsometricView& iso, MergedTexture& merged, const std::string& root) {
+    Editor editor(iso, merged);
+    editor.resize(7, 3);
+    editor.paint(4, 2, 55);
+    for (int x = 0; x < 7; ++x)
+        editor.paint(x, 1, 0);
+    editor.paint(0, 0, 50);
+    check(editor.stack(0, 0, robot_brush) && !editor.stack(0, 0, robot_brush) &&
+          !editor.stack(1, 1, robot_brush), "Invalid robot stack rules");
+    editor.paint(2, 0, 35);
+    editor.paint(4, 0, 40);
+    editor.paint(6, 2, 45);
+    editor.save(root);
+    LevelLibrary library;
+    library.scan(root);
+    check(library.sets.size() == 1, "Robot levelset not saved");
+    editor.open(library.sets.front());
+    check(editor.board().get(0, 0).is_robot(1), "Robot missing after round trip");
+    Puzzle room(editor.level(), iso, merged, &editor.board());
+    auto target = LoadRenderTexture(512, 512);
+    compare(room.world, target);
+    direction = KEY_D;
+    room.input();
+    room.tick();
+    compare(room.world, target);
+    UnloadRenderTexture(target);
+    room.undo();
+    check(room.world.get(0, 0).is_robot(1) && !room.world.is_tile_moving(), "Mid-step robot Undo failed");
+    for (int key : {KEY_D, KEY_A, KEY_D}) {
+        direction = key;
+        room.advance(0, .04, false);
+        direction = KEY_NULL;
+        room.advance(.5, .04, false);
+    }
+    check(room.solved && room.world.get(3, 0).is_robot() && room.world.get(4, 0).is_walkable_movable_stack()
+          && room.world.get(6, 2).is_walkable(), "Enclosed robot failed to push onto shadow and open gate");
+    Puzzle replay(editor.level(), iso, merged, &editor.board(), room.completed_replay("Robots"));
+    replay.advance(10, .04, false);
+    check(replay.solved && replay.world.get(3, 0).is_robot(), "Robot replay diverged");
+    room.undo();
+    check(room.world.get(2, 0).is_robot() && room.world.get(3, 0).is_movable() &&
+          !room.world.get(6, 2).is_walkable(), "Robot push or gate Undo failed");
+
+    Editor line(iso, merged);
+    line.paint(0, 0, 40);
+    for (int x : {1, 2, 3})
+        line.paint(x, 3, robot_brush);
+    Puzzle train(line.level(), iso, merged, &line.board());
+    direction = KEY_A;
+    train.input();
+    check(!train.moves && !train.world.is_tile_moving(), "Opposing robot should block the turn");
+    move(train, KEY_D);
+    for (int x : {2, 3, 4})
+        check(train.world.get(x, 3).has_robot(), "Robot train failed to follow player");
+    check(train.world.get(1, 3).empty(), "Robot was duplicated");
+
+    line.paint(1, 3, -1);
+    line.paint(2, 3, -1);
+    line.paint(5, 3, robot_brush);
+    Puzzle clash(line.level(), iso, merged, &line.board());
+    move(clash, KEY_W);
+    check(clash.world.get(3, 3).has_robot() && clash.world.get(4, 3).has_robot() &&
+          clash.world.get(5, 3).empty(), "Contested square did not resolve in board order");
+
+    line.paint(5, 3, 35);
+    line.paint(7, 3, robot_brush);
+    Puzzle pushing(line.level(), iso, merged, &line.board());
+    move(pushing, KEY_D);
+    check(pushing.world.get(4, 3).has_robot() && pushing.world.get(5, 3).is_player() &&
+          pushing.world.get(6, 3).is_movable(), "Robot entered a reserved player or crate destination");
+
+    line.paint(4, 3, first_item_brush);
+    line.paint(4, 3, 55);
+    Puzzle nitro(line.level(), iso, merged, &line.board());
+    direction = KEY_NULL;
+    control = true;
+    nitro.advance(0, .04, false);
+    control = false;
+    nitro.advance(.5, .04, false);
+    check(nitro.world.get(3, 3).empty(), "Nitro did not remove the adjacent robot");
+    nitro.undo();
+    check(nitro.world.get(3, 3).is_robot(), "Undo did not restore the robot");
+
+    for (int obstacle : {first_item_brush, first_gem_brush, 45, 35}) {
+        editor.paint(1, 0, obstacle);
+        Puzzle blocked(editor.level(), iso, merged, &editor.board());
+        move(blocked, KEY_D);
+        check(blocked.world.get(0, 0).is_robot(1) &&
+              blocked.world.get(1, 0) == editor.board().get(1, 0), "Robot crossed an obstacle");
+    }
+    direction = KEY_S;
+}
+
 static void test_pushes(float size, const char* root) {
     Atlas graphics("res/graphics.rgba8.dds", 18);
     Atlas animated("res/a_items.rgb5a1.dds", 32);
@@ -930,6 +1023,7 @@ static void test_pushes(float size, const char* root) {
         test_opposite_gates(iso, merged);
         test_undo(iso, merged);
         if (root) {
+            test_robots(iso, merged, std::string(root) + "-robots");
             test_replays(iso, merged, root);
             test_editor(iso, merged, root);
         }

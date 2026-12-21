@@ -29,7 +29,11 @@ int ActionManager::step(bool running, int direction) {
             continue;
 
         const f32_2 increment = {dx * INV_STEPS, dy * INV_STEPS};
+        TargetField::Point pushed{-1, -1};
         WorldElement floor = world.get(x, y);
+        // An adjacent robot always opposes a step into its own square.
+        if (floor.has_robot())
+            continue;
         if (floor.is_movable() or floor.is_walkable_movable_stack()) {
             const usize bx = x + dx, by = y + dy;
             if (world.is_oob(bx, by))
@@ -44,6 +48,7 @@ int ActionManager::step(bool running, int direction) {
                 crate.erase_layer(0);
             floor.pop_end();
             world.set(x, y, floor);
+            pushed = {int(bx), int(by)};
             destination.push_end(crate);
             world.move_tile(WorldTransition(
                 {static_cast<f32>(x), static_cast<f32>(y)}, bx, by,
@@ -55,6 +60,8 @@ int ActionManager::step(bool running, int direction) {
         WorldElement origin = world.get(pl_x, pl_y);
         origin.pop_end();
         world.set(pl_x, pl_y, origin);
+        if (robots)
+            robots->step(world, {int(pl_x), int(pl_y)}, {int(x), int(y)}, pushed, STEPS);
         floor.push_end(El::PLAYER_IDLE());
         const auto sprite = El::PLAYER_MOVING(increment, running);
         world.move_player(WorldTransition(

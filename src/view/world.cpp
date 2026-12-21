@@ -11,11 +11,11 @@ void World::draw_tile_stack(const WorldElement& elem, f32_2 position) const {
         const bool elevated = !(elem.is_walkable(i) or elem.is_player(i) or elem.has_floor_overlay());
         if (elem.stacked_tiles[i] != SKIP)
             iso.draw_tile(
-                elem.tileset[i],
+                elem.atlas(i),
                 elem.stacked_tiles[i] + elem.anim_step[i],
                 elevated
                   ? f32_2{ position.x - up_count, position.y - up_count }
-                  : f32_2{ position.x, position.y }
+                  : f32_2{ position.x, position.y }, elem.tint(i)
             );
         up_count += elevated ? 1.0f : 0.0f;
     }
@@ -53,9 +53,9 @@ void World::draw_transition(const WorldTransition& t) const {
             continue;
         const auto tile = cell.stacked_tiles[i] + cell.anim_step[i];
         if (offset < 0)
-            iso.draw_tile(cell.tileset[i], tile, {t.position.x + offset * 2, t.position.y + offset * 2});
+            iso.draw_tile(cell.atlas(i), tile, {t.position.x + offset * 2, t.position.y + offset * 2}, cell.tint(i));
         else
-            iso.draw_lowered(cell.tileset[i], tile, t.position, offset);
+            iso.draw_lowered(cell.atlas(i), tile, t.position, offset, cell.tint(i));
     }
 }
 
@@ -263,7 +263,12 @@ void World::step_transitions() {
     for (WorldTransition& tran : tile_transitions) {
         for (usize i = 0; i < tran.elem.stacked_tiles.size() && tran.elem.stacked_tiles[i] != END; ++i) {
             const u8 frames = tran.elem.animation_steps[i];
-            if (tran.elem.stacked_tiles[i] != SKIP && frames)
+            if (tran.elem.stacked_tiles[i] == SKIP || !frames)
+                continue;
+            // Keep the walk cadence across consecutive turns, like the player.
+            if (tran.motion == WorldTransition::Motion::Move && tran.elem.is_robot(i))
+                tran.elem.anim_step[i] = ((player_ticks + 1) / 2) % frames;
+            else
                 tran.elem.anim_step[i] = (tran.elem.anim_step[i] + 1) % frames;
         }
         advance(tran);
@@ -289,11 +294,18 @@ void World::validate_sprites() const {
                 break;
             if (j == cell.stacked_tiles.size() - 1)
                 throw std::runtime_error("Unterminated tile stack");
-            if (tile == WorldElement::SKIP)
+            if (tile == WorldElement::SKIP && !cell.is_robot(j))
                 continue;
             if (cell.pickup_at(j) && !cell.is_pickup())
                 throw std::runtime_error("Pickups require empty ground or a single shadow");
-            const auto atlas = cell.tileset[j];
+            if (cell.is_robot(j)) {
+                auto base = cell;
+                base.pop_end();
+                if (tile != 0 || cell.animation_steps[j] != 4 || j + 1 != cell.stack_size() ||
+                    (!base.empty() && !base.is_walkable()))
+                    throw std::runtime_error("Robot requires empty ground, a shadow or an open gate");
+            }
+            const auto atlas = cell.atlas(j);
             if (atlas >= iso.atlas_count() || cell.is_player(j) ||
                 tile + std::max<int>(1, cell.animation_steps[j]) > iso.atlas_ref(atlas).count())
                 throw std::runtime_error("Invalid level sprite or embedded player");

@@ -86,6 +86,8 @@ Each level of this game has a set goal of either collecting all the objects requ
 
 Choose **WASD** (default) or **WQAS** in **Options**. With WQAS, **Q** and **W** move diagonally up-left and up-right, and **A** and **S** move down-left and down-right. Hold **Shift** to run. Walk into a crate to push it or onto an item to pick it up.
 
+Dark gray **robots** take one step toward the tile you just left. A blocked move costs no turn. Robots can push crates and other robots, but gems and items block them. Even a robot behind a wall will follow you as closely as it can. Try guiding one along a corridor to push a crate onto a shadow. In the editor, choose **Enemies → Robot** to place one on empty ground, a shadow or an open gate.
+
 Picked-up items appear in the top bar. Hold **Ctrl** to highlight the first available item, cycle with **A** or **D**, and release **Ctrl** to use one. To cancel, select the **X** on the left before releasing **Ctrl**. The green Nitro Potion sinks nearby blocks in all eight directions.
 
 Use **Undo** or press `Z` to take back one move or item use and all its effects instantly. You can undo back to the start of the current attempt. The clock keeps running, and undo is unavailable after time runs out.

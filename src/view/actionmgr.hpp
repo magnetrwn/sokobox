@@ -3,7 +3,8 @@
 
 #include <raylib.h>
 #include "typedef.hpp"
-#include "world.hpp"
+#include "movement.hpp"
+#include <optional>
 
 enum class MovementLayout { WASD, WQAS };
 
@@ -15,6 +16,7 @@ private:
     const f32 INV_STEPS;
 
     World& world;
+    std::optional<RobotMovement> robots;
     usize pl_x, pl_y;
 
 public:
@@ -32,6 +34,9 @@ public:
     }
     void set(usize x, usize y) {
         restore_position(x, y);
+        if (std::any_of(world.data(), world.data() + world.size(),
+                        [](const WorldElement& cell) { return cell.has_robot(); }))
+            robots.emplace();
         auto cell = world.get(x, y);
         if (!cell.player_can_enter()) cell = WorldElement();
         cell.push_end(El::PLAYER_IDLE());

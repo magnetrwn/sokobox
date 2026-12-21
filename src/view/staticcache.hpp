@@ -171,7 +171,7 @@ private:
 
     void upload();
 
-    void emit_quad(usize atlas_idx, usize sprite_idx, float gx, float gy,
+    void emit_quad(usize atlas_idx, usize sprite_idx, float gx, float gy, Color tint,
                    const IsometricView &iso, const MergedTexture &merged);
 
     std::vector<CacheVertex> vertices_;   // CPU-side source of truth

@@ -49,13 +49,14 @@ public:
 #endif
             R"glsl(
             in vec2 fragTexCoord;
+            in vec4 fragColor;
             uniform sampler2D texture0;
             uniform vec2 slide; // top of the atlas cell, vertical displacement
             out vec4 finalColor;
             void main() {
                 vec2 source = fragTexCoord - vec2(0.0, slide.y);
                 if (source.y < slide.x) discard;
-                finalColor = texture(texture0, source);
+                finalColor = texture(texture0, source) * fragColor;
                 finalColor.a *= texture(texture0, fragTexCoord).a;
             }
         )glsl");
@@ -115,7 +116,7 @@ public:
         return origin;
     }
 
-    void draw_tile(usize atlas_idx, usize sprite_idx, f32_2 xy) const {
+    void draw_tile(usize atlas_idx, usize sprite_idx, f32_2 xy, Color tint = WHITE) const {
         const f32 tscale = atlv[atlas_idx].tile_scale;
         const f32_2 tsize = atlv[atlas_idx].atlas.tile_size();
 
@@ -126,17 +127,17 @@ public:
         if (iso.x < -(tscale * tsize.x) or iso.x > viewport.x + (tscale * tsize.x) or iso.y < -(tscale * tsize.y) or iso.y > viewport.y + (tscale * tsize.y))
             return;
 
-        atlv[atlas_idx].atlas.draw(sprite_idx, iso, tscale, tscale);
+        atlv[atlas_idx].atlas.draw(sprite_idx, iso, tscale, tscale, tint);
     }
 
-    void draw_lowered(usize atlas_idx, usize tile, f32_2 xy, float lowered) const {
+    void draw_lowered(usize atlas_idx, usize tile, f32_2 xy, float lowered, Color tint = WHITE) const {
         const auto& atlas = atlas_ref(atlas_idx);
         const auto rect = atlas.sprite_rect(tile);
         const float rows = std::round(lowered * rect.height);
         const float slide[] = {rect.y / atlas.atlas_height(), rows / atlas.atlas_height()};
         BeginShaderMode(slide_shader);
         SetShaderValue(slide_shader, slide_uniform, slide, SHADER_UNIFORM_VEC2);
-        draw_tile(atlas_idx, tile, xy);
+        draw_tile(atlas_idx, tile, xy, tint);
         EndShaderMode();
     }
 

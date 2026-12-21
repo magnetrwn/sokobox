@@ -168,8 +168,8 @@ void StaticTileCache::rebuild(const World &world, const IsometricView &iso, cons
                     float gx = (float)x - (elevated ? up_count : 0.0f);
                     float gy = (float)y - (elevated ? up_count : 0.0f);
 
-                    emit_quad(elem.tileset[i], elem.stacked_tiles[i] + elem.anim_step[i],
-                              gx, gy, iso, merged);
+                    emit_quad(elem.atlas(i), elem.stacked_tiles[i] + elem.anim_step[i],
+                              gx, gy, elem.tint(i), iso, merged);
                 }
                 up_count += elevated ? 1.0f : 0.0f;
             }
@@ -182,7 +182,7 @@ void StaticTileCache::rebuild(const World &world, const IsometricView &iso, cons
 }
 
 void StaticTileCache::emit_quad(usize atlas_idx, usize sprite_idx,
-                                 float gx, float gy,
+                                 float gx, float gy, Color tint,
                                  const IsometricView &iso, const MergedTexture &merged) {
     const Atlas &atlas = iso.atlas_ref(atlas_idx);
     const f32_4 rect = atlas.sprite_rect(sprite_idx);
@@ -207,12 +207,12 @@ void StaticTileCache::emit_quad(usize atlas_idx, usize sprite_idx,
 
     // Two CCW triangles (triangle list — rlDrawVertexArray uses GL_TRIANGLES,
     // so a 4-vertex quad would lose its last vertex): TL BL BR, TL BR TR.
-    vertices_.push_back({ px, py,     u0, v0, 255, 255, 255, 255 });
-    vertices_.push_back({ px, py + sy, u0, v1, 255, 255, 255, 255 });
-    vertices_.push_back({ px + sx, py + sy, u1, v1, 255, 255, 255, 255 });
-    vertices_.push_back({ px, py,     u0, v0, 255, 255, 255, 255 });
-    vertices_.push_back({ px + sx, py + sy, u1, v1, 255, 255, 255, 255 });
-    vertices_.push_back({ px + sx, py, u1, v0, 255, 255, 255, 255 });
+    vertices_.push_back({ px, py,     u0, v0, tint.r, tint.g, tint.b, tint.a });
+    vertices_.push_back({ px, py + sy, u0, v1, tint.r, tint.g, tint.b, tint.a });
+    vertices_.push_back({ px + sx, py + sy, u1, v1, tint.r, tint.g, tint.b, tint.a });
+    vertices_.push_back({ px, py,     u0, v0, tint.r, tint.g, tint.b, tint.a });
+    vertices_.push_back({ px + sx, py + sy, u1, v1, tint.r, tint.g, tint.b, tint.a });
+    vertices_.push_back({ px + sx, py, u1, v0, tint.r, tint.g, tint.b, tint.a });
 }
 
 void StaticTileCache::frame_begin(const World &world, const IsometricView &iso, const MergedTexture &merged) {

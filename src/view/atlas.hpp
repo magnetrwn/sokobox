@@ -39,14 +39,14 @@ public:
     // NOTE (TODO 1.1): destinations are snapped to the pixel grid so that upscaled
     // pixel art stays crisp. All tiles share the same integer camera offset, so
     // snapping keeps them aligned with each other.
-    void draw(usize sprite_idx, f32_2 xy, f32 scale_x = 1.0f, f32 scale_y = 1.0f) const {
+    void draw(usize sprite_idx, f32_2 xy, f32 scale_x = 1.0f, f32 scale_y = 1.0f, Color tint = WHITE) const {
         DrawTexturePro(
             atlas, 
             id_to_rect(sprite_idx), 
             { std::round(xy.x), std::round(xy.y), std::round(tsize.x * scale_x), std::round(tsize.y * scale_y) },
             { 0.0f, 0.0f }, 
             0.0f, 
-            WHITE
+            tint
         );
     }
 

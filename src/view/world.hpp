@@ -39,6 +39,10 @@ struct WorldElement {
     constexpr static u8 END = U8MAX;
     constexpr static u8 SKIP = U8MAX - 1;
 
+    // Logical tileset in the existing level format. Robots share the player texture.
+    static constexpr u8 ROBOT = 4;
+    static constexpr Color ROBOT_TINT{100, 100, 100, 255};
+
     // NOTE: only use stacked_tiles with SKIP and END for tile stack control, the other arrays depend on this one (second one in init list)
     // TODO: refactor
     struct WorldElementInit {
@@ -76,6 +80,7 @@ struct WorldElement {
         static WorldElementInit METAL_GATE_OPEN_YELLOW() { return WorldElementInit(0, 53); }
         static WorldElementInit METAL_GATE_OPEN_BLANK()  { return WorldElementInit(0, 54); }
 
+        static WorldElementInit ROBOT_IDLE() { return WorldElementInit(ROBOT, 0, 4); }
         static WorldElementInit PLAYER_IDLE()           { return WorldElementInit(3, 0, 4); }
         static WorldElementInit PLAYER_MOVE_UP_RIGHT()  { return WorldElementInit(3, 4, 4); }
         static WorldElementInit PLAYER_MOVE_DOWN_LEFT() { return WorldElementInit(3, 8, 4); }
@@ -112,6 +117,13 @@ struct WorldElement {
         ));
     }
 
+    bool is_robot(usize i = 0) const {
+        return tileset[i] == ROBOT && stacked_tiles[i] != END && (i == 0 || !empty());
+    }
+    bool has_robot() const { return is_robot() || (!empty() && is_robot(1)); }
+    usize atlas(usize i) const { return is_robot(i) ? IsometricView::PLAYER_ATLAS : tileset[i]; }
+    Color tint(usize i) const { return is_robot(i) ? ROBOT_TINT : WHITE; }
+
     // Animation phases are visual only and aren't serialized with the level.
     void randomize_item_frames() {
         for (usize i = 0; i < stacked_tiles.size() && stacked_tiles[i] != END; ++i) {
@@ -142,7 +154,7 @@ struct WorldElement {
     usize pickup_layer() const { return has_shadow() ? 1 : 0; }
 
     bool has_floor_overlay() const {
-        return is_walkable_movable_stack() || (has_shadow() && is_pickup());
+        return is_walkable_movable_stack() || is_robot(1) || (has_shadow() && is_pickup());
     }
 
     // Pickups block crates. Only a player can enter and consume one.

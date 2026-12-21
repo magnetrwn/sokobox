@@ -5,6 +5,7 @@
 // Palette IDs after the player start refer to the animated item atlas.
 constexpr int first_gem_brush = 56;
 constexpr int first_item_brush = first_gem_brush + int(gem_types.size());
+constexpr int robot_brush = first_item_brush + int(item_types.size());
 inline const Pickup* pickup_brush(int tile) {
     if (tile >= first_gem_brush && tile < first_item_brush)
         return &gem_types[tile - first_gem_brush];

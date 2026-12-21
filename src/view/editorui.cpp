@@ -30,7 +30,13 @@ bool button(const char* name, float x, float y, float width, bool active = false
         ui::PopStyleColor(3);
     return clicked;
 }
+ImU32 sprite_tint(Color color) {
+    return IM_COL32(color.r, color.g, color.b, color.a);
+}
+
 std::string block_name(int tile) {
+    if (tile == robot_brush)
+        return "Robot";
     if (tile == WorldElement::SKIP)
         return "Spacer";
     if (tile == 55)
@@ -87,7 +93,8 @@ void Editor::palette() {
     auto item = [&](int id) {
         ui::PushID(id);
         auto pos = ui::GetCursorScreenPos();
-        float w = id == 55 ? 206 : 38;
+        const bool actor = id == 55 || id == robot_brush;
+        float w = actor ? 206 : 38;
         if (ui::InvisibleButton("block", {w, 38}, ImGuiButtonFlags_EnableNav))
             brush = id;
         bool hover = ui::IsItemHovered();
@@ -105,12 +112,15 @@ void Editor::palette() {
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
             if (auto pickup = pickup_brush(id)) {
                 ui_sprite(iso.atlas_ref(Pickup::atlas), pickup->sprite() + item_frame(), pos.x + 19, pos.y + 19, 36);
+            } else if (actor) {
+                ui_sprite(iso.atlas_ref(IsometricView::PLAYER_ATLAS), item_frame() % 4, pos.x + 19, pos.y + 19,
+                          36, id == robot_brush ? sprite_tint(WorldElement::ROBOT_TINT) : IM_COL32_WHITE);
             } else
-                ui_sprite(iso.atlas_ref(id == 55 ? 3 : 0), id == 55 ? 0 : id, pos.x + 19, pos.y + 19, 36);
+                ui_sprite(iso.atlas_ref(0), id, pos.x + 19, pos.y + 19, 36);
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
         }
-        if (id == 55)
-            label(pos.x + 48, pos.y + 10, "Player start", hover && brush != id ? skin.navy : skin.cream);
+        if (actor)
+            label(pos.x + 48, pos.y + 10, block_name(id), hover && brush != id ? skin.navy : skin.cream);
         ui::PopID();
     };
     item(55);
@@ -126,6 +136,8 @@ void Editor::palette() {
             ui::SameLine(0, 4);
         item(first_item_brush + i);
     }
+    ui::TextColored(ImColor(skin.muted), "Enemies");
+    item(robot_brush);
     const char* titles[] = {"Crates", "Shadows", "Gates", "Lowered gates", "Walls & blocks"};
     for (int group = 0; group < 5; ++group) {
         ui::Dummy({0, 2});
@@ -248,14 +260,15 @@ void Editor::preview() {
                     int tile = cell.stacked_tiles[i];
                     if (tile == WorldElement::END)
                         break;
-                    if (tile != WorldElement::SKIP && cell.tileset[i] < iso.atlas_count()) {
+                    if (tile != WorldElement::SKIP && cell.atlas(i) < iso.atlas_count()) {
                         float scale = diamond ? 1.f : 0.88f;
                         if (!diamond && i && cell.has_floor_overlay())
                             scale = 0.58f;
-                        if (cell.pickup_at(i))
+                        if (cell.pickup_at(i) || cell.is_robot(i))
                             tile += (cell.anim_step[i] + item_frame()) % cell.animation_steps[i];
-                        const float lift = diamond ? IsometricView::sprite_lift(cell.tileset[i], size) : 0.f;
-                        ui_sprite(iso.atlas_ref(cell.tileset[i]), tile, p.x, p.y - rise - lift, roundf(size * scale));
+                        const float lift = diamond ? IsometricView::sprite_lift(cell.atlas(i), size) : 0.f;
+                        ui_sprite(iso.atlas_ref(cell.atlas(i)), tile, p.x, p.y - rise - lift, roundf(size * scale),
+                                  sprite_tint(cell.tint(i)));
                     }
                     if (diamond && !cell.has_floor_overlay())
                         rise += size * 0.5f;

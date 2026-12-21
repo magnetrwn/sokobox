@@ -128,6 +128,8 @@ void Editor::resize(usize width, usize height) {
 }
 
 static WorldElement brush_cell(int tile) {
+    if (tile == robot_brush)
+        return El::ROBOT_IDLE();
     if (auto pickup = pickup_brush(tile)) {
         WorldElement item = El(Pickup::atlas, pickup->sprite(), Pickup::frames);
         item.randomize_item_frames();
@@ -154,12 +156,14 @@ void Editor::paint(usize x, usize y, int tile, bool startStroke) {
         if (!cell.player_can_enter())
             cell = WorldElement();
     } else {
-        if (tile >= 35 && tile < 40 && (cell.is_walkable() || cell.is_walkable_movable_stack())) {
-            if (cell.is_walkable_movable_stack())
+        auto next = brush_cell(tile);
+        if ((next.is_robot() || next.is_movable()) &&
+            (cell.is_walkable() || cell.is_walkable_movable_stack() || cell.is_robot(1))) {
+            if (!cell.is_walkable())
                 cell.pop_end();
-            cell.push_end(El(0, tile));
+            cell.push_end(next);
         } else
-            cell = brush_cell(tile);
+            cell = next;
         if (spawn && !cell.player_can_enter())
             info.x = info.y = USIZEMAX;
     }
@@ -191,6 +195,10 @@ bool Editor::stack(usize x, usize y, int tile, bool startStroke) {
         }
         WorldElement next = brush_cell(tile);
         if (!cell.empty()) {
+            if (cell.has_robot() || (next.is_robot() && !cell.is_walkable())) {
+                status = "Robots need empty ground, a shadow or an open gate.";
+                return false;
+            }
             const int base = cell.stacked_tiles[0];
             const bool onShadow = depth == 1 && cell.has_shadow() && next.is_pickup();
             if (cell.is_pickup() || (next.is_pickup() && !onShadow)) {
@@ -198,7 +206,7 @@ bool Editor::stack(usize x, usize y, int tile, bool startStroke) {
                 return false;
             }
             const bool special = cell.tileset[0] == 0 && base >= 40 && base < 55;
-            if (special && !onShadow && !(cell.is_walkable() && next.is_movable())) {
+            if (special && !onShadow && !(cell.is_walkable() && (next.is_movable() || next.is_robot()))) {
                 status = "Only one crate fits on a shadow or open gate.";
                 return false;
             }
