@@ -1,8 +1,13 @@
 #include "movement.hpp"
+#include <cstdlib>
 
 using Cell = TargetField::Cell;
 
-void RobotMovement::step(World& world, Point target, Point player, Point pushed, usize steps) {
+static bool adjacent(TargetField::Point a, TargetField::Point b) {
+    return std::abs(a.x - b.x) + std::abs(a.y - b.y) == 1;
+}
+
+void RobotMovement::step(World& world, Point origin, Point player, Point pushed, usize steps) {
     width = int(world.width());
     field.reset(width, int(world.height()));
     occupants.assign(world.size(), -1);
@@ -16,6 +21,10 @@ void RobotMovement::step(World& world, Point target, Point player, Point pushed,
                 continue;
             const auto& cell = world.get_ref(x, y);
             const bool robot = cell.has_robot();
+            // A robot already guarding an exit stays put. Leave its square
+            // blocked so the others can't route through it or push it away.
+            if (robot && adjacent(p, player))
+                continue;
             if (robot || cell.is_movable() || cell.is_walkable_movable_stack()) {
                 auto sprite = cell;
                 if (sprite.stack_size() > 1)
@@ -29,14 +38,17 @@ void RobotMovement::step(World& world, Point target, Point player, Point pushed,
         }
     }
 
-    field.build(target);
+    // The destination is blocked, so the nearest targets are its exits.
+    field.build(player);
     for (int id = 0; id < int(bodies.size()); ++id) {
         const auto& body = bodies[id];
         if (!body.sprite.is_robot())
             continue;
         const Point p = body.start;
-        if (field.next(p) != p)
-            intents.push_back({id, field.next(p) - p, field.distance(p)});
+        // The vacated tile is an exit too. Prefer it when already in reach.
+        const Point next = adjacent(p, origin) ? origin : field.next(p);
+        if (next != p)
+            intents.push_back({id, next - p, field.distance(p)});
     }
     // Nearest first lets a line of robots follow the player. IDs are assigned
     // in row-major order, giving contested tiles a deterministic tie break.

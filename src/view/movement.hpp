@@ -25,5 +25,5 @@ class RobotMovement {
     void animate(World& world, usize steps) const;
 
 public:
-    void step(World& world, Point target, Point player, Point pushed, usize steps);
+    void step(World& world, Point origin, Point player, Point pushed, usize steps);
 };

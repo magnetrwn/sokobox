@@ -954,6 +954,30 @@ static void test_robots(IsometricView& iso, MergedTexture& merged, const std::st
     check(room.world.get(2, 0).is_robot() && room.world.get(3, 0).is_movable() &&
           !room.world.get(6, 2).is_walkable(), "Robot push or gate Undo failed");
 
+    // Every corner and both directions around a 2x2 board. The robot
+    // beside the destination must hold the exit while the other follows.
+    for (int x : {0, 1}) for (int y : {0, 1}) {
+        for (bool horizontal : {false, true}) {
+            Editor corner(iso, merged);
+            corner.resize(2, 2);
+            const int tx = horizontal ? 1 - x : x;
+            const int ty = horizontal ? y : 1 - y;
+            corner.paint(x, y, 55);
+            corner.paint(tx, ty, 40);
+            corner.paint(1 - tx, 1 - ty, robot_brush);
+            corner.paint(1 - x, 1 - y, robot_brush);
+            Puzzle trap(corner.level(), iso, merged, &corner.board());
+            move(trap, horizontal ? (x ? KEY_A : KEY_D) : (y ? KEY_W : KEY_S));
+            check(trap.world.get(x, y).is_robot() && trap.world.get(1 - x, 1 - y).is_robot(),
+                  "Robot left the corner exit open");
+            for (int key : {KEY_A, KEY_D, KEY_W, KEY_S}) {
+                direction = key;
+                trap.input();
+                check(trap.moves == 1, "Player escaped a two-robot corner lock");
+            }
+        }
+    }
+
     Editor line(iso, merged);
     line.paint(0, 0, 40);
     for (int x : {1, 2, 3})
