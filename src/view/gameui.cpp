@@ -125,7 +125,7 @@ void backdrop() {
 
 // Seven rows per letter. Draw at integer scale to keep the title crisp.
 void logo(float cx, float y, int scale) {
-    const int letters[][7] = {{31, 16, 16, 31, 1, 1, 31},   {14, 17, 17, 17, 17, 17, 14},
+    const int letters[][7] = {{30, 17, 16, 31, 1, 17, 15},  {14, 17, 17, 17, 17, 17, 14},
                               {17, 18, 20, 24, 20, 18, 17}, {14, 17, 17, 17, 17, 17, 14},
                               {30, 17, 17, 30, 17, 17, 30}, {14, 17, 17, 17, 17, 17, 14},
                               {17, 17, 10, 4, 10, 17, 17}};
