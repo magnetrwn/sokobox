@@ -31,3 +31,5 @@ small { display: block; color: var(--accent); }
 #notice { font-size: 14px; min-height: 3em; }
 :fullscreen main { width: min(100vw, 100dvh * 16 / 9); }
 :fullscreen footer { display: none; }
+.categories { display: flex; gap: .75em; margin-top: 1em; }
+.categories button[aria-pressed=true] { color: var(--ink); background: var(--accent); }

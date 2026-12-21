@@ -3,7 +3,7 @@
 #include "editor.hpp"
 
 enum class Screen { Main, Levels, Options, Play, Edit };
-enum class Command { None, Browse, Load, Exit, Home, Options, Restart, Undo, Next, Edit, Test };
+enum class Command { None, Browse, Load, Watch, SaveReplay, Exit, Home, Options, Restart, Undo, Next, Edit, Test };
 
 class GameUI {
     const IsometricView& view;
@@ -12,6 +12,7 @@ class GameUI {
     bool huesChanged = false, saveFailed = false;
     Command home();
     Command options();
+    Command replay_rows();
     Command levels(const LevelLibrary& library);
     Command hud(const Puzzle& puzzle);
 
@@ -20,6 +21,10 @@ class GameUI {
     ~GameUI();
     Screen screen = Screen::Main;
     MovementLayout layout = MovementLayout::WASD;
+    ReplayLibrary replays;
+    usize replayIndex = 0;
+    bool replayTab = false, replaySaved = false, paused = false;
+    int playbackSpeed = 1;
     bool testing = false;
     bool follow = true, stats = false, hint = false;
     usize setIndex = 0, levelIndex = 0;

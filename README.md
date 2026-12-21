@@ -9,7 +9,13 @@
 
 ## Quick Start
 
-Extract the ZIP for your platform into a writable folder and run `sokobox` or `sokobox.exe`. Keep `sokobox.ini`, `res/` and `levels/` beside the executable. Back up your edited levelsets and settings before replacing an installation.
+Extract the ZIP for your platform into a writable folder and run `sokobox` or `sokobox.exe`. Keep `sokobox.ini`, `res/` and `levels/` beside the executable. Back up your replays, edited levelsets and settings before replacing an installation.
+
+## Replays
+
+Choose **Save Replay** after completing a level to keep that attempt. On desktop, recordings are saved as `.sbr` files in `replays/` beside `levels/` and `res/`. Copy files there to import them. Open **New Game → Replays** to watch a run. Use **Pause** or Space, cycle through 1×, 2×, 4× and 8×, or press R to restart playback.
+
+An action replay records movement, sprint changes, item use and Undo with their original timing. It requires the matching board, starting position, objective and time limit. If sharing a custom puzzle, include the levelset separately. For an editor playtest, save the matching levelset in the editor too. The file format reserves full recordings for future mechanics.
 
 ## Playing on the web
 
@@ -17,10 +23,10 @@ Use a browser with WebGL 2 and a keyboard and mouse. The web build runs entirely
 
 Use the wheel over a puzzle to zoom the board. Ctrl+wheel adjusts browser zoom. The canvas fits the available space in whole 16×9 pixel steps, so narrow margins can appear when the display dimensions fall between steps.
 
-The web main menu replaces Exit with **Levelsets**. This opens a local ZIP transfer panel.
+The web main menu replaces Exit with **Load/Save**. Choose **Replays** to import or export individual `.sbr` files (up to 4 MiB). Replays are stored in this browser alongside your saved levelsets. Choose **Levelsets** to transfer puzzles as ZIP files.
 
 - **Desktop to web** — ZIP one levelset folder containing `levelset.ini` and the referenced `.bin` files. Choose **Import ZIP**. A new copy appears in **Level Editor → Open** and enabled puzzles appear under **New Game**. The importer accepts a single folder or loose files at the ZIP root. It limits imports to 16 MiB compressed, 32 MiB unpacked and 1,048,576 board cells per set.
-- **Web to desktop** — Save in the editor, return to **Levelsets** and choose **Export ZIP**. Extract into a new subdirectory such as `levels/my_set/` beside the desktop executable. The ZIP contains the descriptor and active boards. No account or file upload is involved.
+- **Web to desktop** — Save in the editor, return to **Load/Save → Levelsets** and choose **Export ZIP**. Extract into a new subdirectory such as `levels/my_set/` beside the desktop executable. The ZIP contains the descriptor and active boards. No account or file upload is involved.
 
 ## Building on Linux amd64
 

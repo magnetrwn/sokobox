@@ -10,8 +10,10 @@ const userRoot = '/sokobox';
 let persistent = false;
 let syncing = false;
 let pending = false;
+let replayMode = false;
+const replayRoot = userRoot + '/replays';
 
-// Keep the game's GLFW keyboard listeners out of the native ZIP dialog.
+// Keep the game's GLFW keyboard listeners out of the native transfer dialog.
 for (const type of ['keydown', 'keypress', 'keyup']) {
     window.addEventListener(type, event => {
         if (dialog.open) event.stopImmediatePropagation();
@@ -43,8 +45,9 @@ function restore() {
                 fs.unmount(userRoot);
         }
         fs.mkdirTree(userRoot + '/levels');
+        fs.mkdirTree(replayRoot);
         storage.textContent = persistent ? 'Saves are stored in this browser' :
-            'Temporary session • Download your levels before closing';
+            'Temporary session • Download your files before closing';
         Module.removeRunDependency('load-saves');
     }
     try {
@@ -75,9 +78,13 @@ function downloadSet(dir, name, ini) {
         files[board] = Module.FS.readFile(dir + '/' + board);
     }
     const zip = fflate.zipSync(files, {level: 0}); // Board files already use Zstandard.
+    downloadFile((name.replace(/[^\w-]+/g, '-') || 'levelset') + '.zip', zip, 'application/zip');
+}
+
+function downloadFile(name, bytes, type) {
     const link = document.createElement('a');
-    link.download = (name.replace(/[^\w-]+/g, '-') || 'levelset') + '.zip';
-    link.href = URL.createObjectURL(new Blob([zip], {type: 'application/zip'}));
+    link.download = name;
+    link.href = URL.createObjectURL(new Blob([bytes], {type}));
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
@@ -107,13 +114,57 @@ function listSets() {
     }
 }
 
+function listReplays() {
+    const list = byId('library');
+    list.replaceChildren();
+    for (const name of Module.FS.readdir(replayRoot).sort().reverse()) {
+        if (!name.endsWith('.sbr')) continue;
+        const row = document.createElement('li');
+        const title = document.createElement('span');
+        title.textContent = name;
+        const download = document.createElement('button');
+        download.textContent = 'Export SBR';
+        download.onclick = () => downloadFile(name, Module.FS.readFile(replayRoot + '/' + name),
+                                               'application/octet-stream');
+        row.append(title, download);
+        list.append(row);
+    }
+    if (!list.children.length) list.textContent = 'No saved replays yet.';
+}
+
+function showTransfers(replays) {
+    replayMode = replays;
+    byId('showSets').setAttribute('aria-pressed', String(!replays));
+    byId('showReplays').setAttribute('aria-pressed', String(replays));
+    byId('file').accept = replays ? '.sbr' : '.zip,application/zip';
+    byId('import').textContent = replays ? 'Import SBR' : 'Import ZIP';
+    byId('instructions').textContent = replays ?
+        'Watch saved runs under New Game → Replays. You also need the matching levelset.' :
+        'Save in the editor first. Download a ZIP to back up your work or move it to another device.';
+    notice.textContent = replays ? 'Import one Sokobox replay (.sbr).' :
+        'Import a ZIP containing one levelset.ini and its .bin files.';
+    if (replays) listReplays();
+    else listSets();
+}
+byId('showSets').onclick = () => showTransfers(false);
+byId('showReplays').onclick = () => showTransfers(true);
+
 byId('file').onchange = async event => {
     const file = event.target.files[0];
     if (!file) return;
     event.target.value = '';
     const fs = Module.FS;
-    byId('import').disabled = true;
+    byId('import').disabled = byId('showSets').disabled = byId('showReplays').disabled = true;
     try {
+        if (replayMode) {
+            if (file.size > 4 * 1024 * 1024) throw Error('Replay exceeds 4 MiB.');
+            fs.writeFile('/import/replay.sbr', new Uint8Array(await file.arrayBuffer()));
+            const error = Module._import_replay();
+            if (error) throw Error(Module.UTF8ToString(error));
+            listReplays();
+            notice.textContent = 'Imported a copy. Choose New Game → Replays to watch.';
+            return;
+        }
         if (file.size > 16 * 1024 * 1024) throw Error('ZIP exceeds 16 MiB.');
         let bytes = 0, count = 0;
         const entries = fflate.unzipSync(new Uint8Array(await file.arrayBuffer()), {
@@ -144,7 +195,7 @@ byId('file').onchange = async event => {
     } catch (error) {
         notice.textContent = 'Import failed. ' + error.message;
     } finally {
-        byId('import').disabled = false;
+        byId('import').disabled = byId('showSets').disabled = byId('showReplays').disabled = false;
         for (const name of fs.readdir('/import'))
             if (name !== '.' && name !== '..') fs.unlink('/import/' + name);
     }
@@ -182,9 +233,9 @@ var Module = {
         byId('loading').hidden = true;
         canvas.focus();
     },
-    openLevelsets() {
+    openTransfers() {
         if (dialog.open) return;
-        listSets();
+        showTransfers(false);
         dialog.showModal();
     },
     onAbort() { byId('loading').hidden = false; byId('loading').textContent = 'Unable to start Sokobox. Check WebGL 2 support and reload.'; }

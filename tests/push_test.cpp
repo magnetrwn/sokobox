@@ -141,6 +141,14 @@ static void test_replays(IsometricView& iso, MergedTexture& merged, const std::s
     try { Puzzle mismatch(level, iso, merged, nullptr, recording); }
     catch (const std::exception&) { rejected = true; }
     check(rejected, "Changed level rules accepted");
+    auto divergent = recording;
+    ++divergent.info.moves;
+    rejected = false;
+    try {
+        Puzzle watch(set.levels[0], iso, merged, nullptr, std::move(divergent));
+        watch.advance(10, tick, false);
+    } catch (const std::exception&) { rejected = true; }
+    check(rejected, "Divergent replay reported success");
     std::ofstream(file, std::ios::app | std::ios::binary).put('x');
     rejected = false;
     try { Replay::read(file); } catch (const std::exception&) { rejected = true; }

@@ -5,6 +5,7 @@
 #include "util.hpp"
 #include "actionmgr.hpp"
 #include "gameui.hpp"
+#include "serializer.hpp"
 #include "theme.hpp"
 #include "checkerfloor.hpp"
 #include "zoom.hpp"
@@ -84,6 +85,28 @@ struct Game {
         isometric.load(atlas_player, TILES_SCALE / PLAYER_SZ);
     }
 
+    std::unique_ptr<Puzzle> load_replay() {
+        auto replay = Replay::read(ui.replays.entries.at(ui.replayIndex).path);
+        // Prefer the original location, then allow renamed/reordered and imported copies.
+        World board(0, 0, isometric, merged);
+        for (bool exact : {true, false}) {
+            for (const auto& set : library.sets) {
+                for (const auto& level : set.levels) {
+                    if (!level.playable() || exact != (set.name == replay.info.set && level.id == replay.info.id))
+                        continue;
+                    try {
+                        WorldSerializer::load(level.path, board);
+                    } catch (const std::exception&) {
+                        continue; // An unrelated missing board must not block other matches.
+                    }
+                    if (Replay::fingerprint(level, board) == replay.info.fingerprint)
+                        return std::make_unique<Puzzle>(level, isometric, merged, &board, std::move(replay));
+                }
+            }
+        }
+        throw std::runtime_error("Original level missing or changed. Install the matching levelset.");
+    }
+
     void frame() {
 #ifdef __EMSCRIPTEN__
         // Keep the board and input in logical coordinates while rendering at display density.
@@ -97,10 +120,20 @@ struct Game {
         if (ui.screen == Screen::Play) {
             Puzzle& game = *puzzle;
             const float dt = GetFrameTime();
-            if (!game.finished()) {
-                game.advance(dt, LOOP_TRANSITION_STEP_TRIG, IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT));
+            if (!game.finished() && !ui.paused) {
+                const float delta = dt * ui.playbackSpeed;
+                try {
+                    game.advance(delta, LOOP_TRANSITION_STEP_TRIG, IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT));
+                } catch (const std::exception& e) {
+                    if (!game.watching()) throw;
+                    ui.error = e.what();
+                    puzzle.reset();
+                    ui.screen = Screen::Levels;
+                    EndDrawing();
+                    return;
+                }
                 const bool running = game.running();
-                animation += dt * (running ? 2 : 1);
+                animation += delta * (running ? 2 : 1);
                 if (animation >= LOOP_ANIMATION_STEP_TRIG) {
                     game.world.step_animations();
                     animation = 0;
@@ -136,7 +169,7 @@ struct Game {
                 following = zoom > fit_scale(game.info, TILES_SCALE);
             }
             const float speed = game.player.tiles_per_tick() * (game.running() ? 2.f : 1.f) / game.tick_seconds();
-            isometric.step_camera(dt, 0, following ? speed : 0.f, top_bar);
+            isometric.step_camera(dt, 0, following ? speed * ui.playbackSpeed : 0.f, top_bar);
             if (IsKeyPressed(KEY_F9))
                 game.world.toggle_batch_statics();
             floor.set_colors(theme::skin.darkFloor, theme::skin.lightFloor);
@@ -154,7 +187,19 @@ struct Game {
             command = ui.levelIndex < levels.size() ? Command::Load : Command::Browse;
         }
         switch (command) {
+        case Command::SaveReplay:
+            try {
+                const auto& set = ui.testing ? editor.set : library.sets.at(ui.setIndex);
+                puzzle->completed_replay(set.name).save();
+                ui.replaySaved = true;
+                ui.error.clear();
+            } catch (const std::exception& e) {
+                ui.error = e.what();
+            }
+            break;
         case Command::Undo:
+            ui.replaySaved = false;
+            ui.error.clear();
             puzzle->undo();
             break;
         case Command::Exit:
@@ -173,6 +218,7 @@ struct Game {
             ui.screen = Screen::Options;
             break;
         case Command::Browse:
+            ui.replayTab = puzzle && puzzle->watching();
             puzzle.reset();
             library.scan(LevelLibrary::root());
             ui.error.clear();
@@ -183,14 +229,20 @@ struct Game {
             // fall through
         case Command::Restart:
         case Command::Load:
+        case Command::Watch:
             try {
-                auto info =
-                    ui.testing ? editor.level() : library.sets.at(ui.setIndex).levels.at(ui.levelIndex);
-                if (ui.testing)
-                    info.valid = true;
-                puzzle.reset(new Puzzle(info, isometric, merged, ui.testing ? &editor.board() : nullptr));
-                puzzle->player.layout = ui.layout;
-                float next = std::min(1.f, fit_scale(info, TILES_SCALE));
+                if (command == Command::Watch || (command == Command::Restart && puzzle && puzzle->watching())) {
+                    puzzle = load_replay();
+                } else {
+                    auto info = ui.testing ? editor.level() : library.sets.at(ui.setIndex).levels.at(ui.levelIndex);
+                    if (ui.testing) info.valid = true;
+                    puzzle = std::make_unique<Puzzle>(info, isometric, merged, ui.testing ? &editor.board() : nullptr);
+                    puzzle->player.layout = ui.layout;
+                }
+                ui.error.clear();
+                ui.paused = ui.replaySaved = false;
+                ui.playbackSpeed = 1;
+                float next = std::min(1.f, fit_scale(puzzle->info, TILES_SCALE));
                 if (next < 0.65f)
                     next = 1;
                 isometric.set_camera(focus(*puzzle, next, TILES_SCALE));
@@ -206,6 +258,7 @@ struct Game {
                     ui.screen = Screen::Edit;
                     break;
                 }
+                puzzle.reset();
                 ui.error = e.what();
                 ui.screen = Screen::Levels;
             }
@@ -220,6 +273,17 @@ struct Game {
 static Game& web_game() {
     static Game game(GetScreenWidth(), GetScreenHeight());
     return game;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE const char* import_replay() {
+    static std::string error;
+    try {
+        Replay::read("/import/replay.sbr").save();
+        return nullptr;
+    } catch (const std::exception& e) {
+        error = e.what();
+        return error.c_str();
+    }
 }
 
 // The browser unpacks a single set into scratch space. Use the same parser,

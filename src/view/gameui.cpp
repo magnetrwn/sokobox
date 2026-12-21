@@ -361,8 +361,8 @@ Command GameUI::home() {
     if (button("Options", cx - 228, y + 72, 218, 54))
         return Command::Options;
 #ifdef __EMSCRIPTEN__
-    if (button("Levelsets", cx + 10, y + 72, 218, 54))
-        EM_ASM({ Module.openLevelsets(); });
+    if (button("Load/Save", cx + 10, y + 72, 218, 54))
+        EM_ASM({ Module.openTransfers(); });
 #else
     if (button("Exit", cx + 10, y + 72, 218, 54))
         return Command::Exit;
@@ -405,40 +405,90 @@ Command GameUI::options() {
     return button("Back", x - 100, y + 187, 200, 44, true) ? Command::Home : Command::None;
 }
 
+Command GameUI::replay_rows() {
+    for (const auto& issue : replays.errors)
+        ui::TextWrapped("%s", issue.c_str());
+    if (replays.entries.empty()) {
+        ui::TextWrapped("No replays yet. Complete a level and choose Save Replay.");
+        return Command::None;
+    }
+    Command result = Command::None;
+    ImGuiListClipper clipper;
+    clipper.Begin(int(replays.entries.size()));
+    while (clipper.Step()) {
+        for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+            const auto& entry = replays.entries[i];
+            const auto& info = entry.info;
+            const auto pos = ui::GetCursorScreenPos();
+            const float w = ui::GetContentRegionAvail().x;
+            ui::PushID(i);
+            if (ui::Button("##watch", {-1, 38})) {
+                replayIndex = i;
+                result = Command::Watch;
+            }
+            if (ui::IsItemHovered())
+                ui::SetTooltip("%s / %s\n%s", info.set.c_str(), info.level.c_str(), GetFileName(entry.path.c_str()));
+            ui::PopID();
+            auto* draw = ui::GetWindowDrawList();
+            draw->PushClipRect(pos, {pos.x + w - 208, pos.y + 38}, true);
+            text(pos.x + 12, pos.y + 10, info.level + "  /  " + info.set, skin.cream);
+            draw->PopClipRect();
+            const int seconds = info.duration / 1000000;
+            char time[32];
+            snprintf(time, sizeof(time), "%02d:%02d", seconds / 60, seconds % 60);
+            text(pos.x + w - 198, pos.y + 10, std::to_string(info.moves) + " moves", skin.muted, 16);
+            text(pos.x + w - 74, pos.y + 10, time, skin.gold, 16);
+        }
+    }
+    return result;
+}
+
 Command GameUI::levels(const LevelLibrary& library) {
     float cx = width() / 2, w = std::min(width() - 64, 680.f);
-    centered(cx, 40, "Choose a level", skin.gold, 34);
+    if (button("Levels", cx - 180, 24, 172, 44, !replayTab) && replayTab) {
+        replayTab = false;
+        error.clear();
+    }
+    if (button("Replays", cx + 8, 24, 172, 44, replayTab) && !replayTab) {
+        replayTab = true;
+        error.clear();
+        replays.scan();
+    }
     rect(cx - w / 2 - 16, 86, w + 32, height() - 208, skin.panel);
     ui::SetCursorScreenPos({cx - w / 2, 102});
     Command result = Command::None;
-    ui::BeginChild("library", {w, height() - 240});
-    for (auto& message : library.errors)
-        ui::TextWrapped("%s", message.c_str());
-    for (usize i = 0; i < library.sets.size(); ++i) {
-        const auto& set = library.sets[i];
-        ui::PushID(int(i));
-        ui::TextColored(ImColor(skin.mint), "%s    /    %s", set.display_name().c_str(), set.author.c_str());
-        ui::TextWrapped("%s", set.description.c_str());
-        ui::Dummy({0, 8});
-        for (const auto& level : set.levels) {
-            ui::PushID(int(level.id));
-            std::string tag = !level.valid        ? "Disabled"
-                              : !level.playable() ? "Unsupported goal"
-                              : level.timeout     ? std::to_string(level.timeout) + " sec"
-                                                  : "No time limit";
-            std::string label = std::to_string(level.id + 1) + "    " + level.name + "      /      " + tag;
-            ui::BeginDisabled(!level.playable());
-            if (ui::Button(label.c_str(), {-1, 54})) {
-                setIndex = i;
-                levelIndex = level.id;
-                result = Command::Load;
+    ui::BeginChild(replayTab ? "recordings" : "library", {w, height() - 240});
+    if (replayTab) {
+        result = replay_rows();
+    } else {
+        for (auto& message : library.errors)
+            ui::TextWrapped("%s", message.c_str());
+        for (usize i = 0; i < library.sets.size(); ++i) {
+            const auto& set = library.sets[i];
+            ui::PushID(int(i));
+            ui::TextColored(ImColor(skin.mint), "%s    /    %s", set.display_name().c_str(), set.author.c_str());
+            ui::TextWrapped("%s", set.description.c_str());
+            ui::Dummy({0, 8});
+            for (const auto& level : set.levels) {
+                ui::PushID(int(level.id));
+                std::string tag = !level.valid        ? "Disabled"
+                                  : !level.playable() ? "Unsupported goal"
+                                  : level.timeout     ? std::to_string(level.timeout) + " sec"
+                                                      : "No time limit";
+                std::string label = std::to_string(level.id + 1) + "    " + level.name + "      /      " + tag;
+                ui::BeginDisabled(!level.playable());
+                if (ui::Button(label.c_str(), {-1, 54})) {
+                    setIndex = i;
+                    levelIndex = level.id;
+                    result = Command::Load;
+                }
+                ui::EndDisabled();
+                ui::TextWrapped("%s", level.description.c_str());
+                ui::Dummy({0, 14});
+                ui::PopID();
             }
-            ui::EndDisabled();
-            ui::TextWrapped("%s", level.description.c_str());
-            ui::Dummy({0, 14});
             ui::PopID();
         }
-        ui::PopID();
     }
     ui::EndChild();
     ui::SetCursorScreenPos({cx - w / 2, height() - 126});
@@ -459,7 +509,7 @@ Command GameUI::hud(const Puzzle& p) {
     auto* draw = ui::GetWindowDrawList();
     const float titleEnd = item_bar(p, view, w - 516);
     draw->PushClipRect({0, 0}, {titleEnd, 60}, true);
-    text(18, 20, p.info.name, skin.gold, 22);
+    text(18, 20, p.watching() ? "Replay  /  " + p.info.name : p.info.name, skin.gold, 22);
     draw->PopClipRect();
     char clock[64];
     int seconds = p.info.timeout ? int(ceil(p.info.timeout - p.elapsed)) : int(p.elapsed);
@@ -469,7 +519,9 @@ Command GameUI::hud(const Puzzle& p) {
     text(w - 382, 22, clock, p.info.timeout && seconds < 15 ? skin.gold : skin.cream);
     if (button("Restart", w - 230, 12, 104, 36) || IsKeyPressed(KEY_R))
         return Command::Restart;
-    if (button(testing ? "Editor" : "Menu", w - 110, 12, 92, 36))
+    if (p.watching() && button("Replays", w - 110, 12, 92, 36))
+        return Command::Browse;
+    if (!p.watching() && button(testing ? "Editor" : "Menu", w - 110, 12, 92, 36))
         return testing ? Command::Edit : Command::Home;
     const float countSize = std::min(17.f, 44.f / std::to_string(p.targets()).size());
     constexpr float split = 50;
@@ -480,39 +532,58 @@ Command GameUI::hud(const Puzzle& p) {
     draw_count(split, h - 21, p.progress(), p.targets(), skin.cream, skin.gold, countSize);
     const float undoX = w - 206;
     goal_counts(p, view, countSize, undoX - 14);
-    if (button("Undo", undoX, h - 52, 86, 36, false, p.can_undo()) ||
-        (p.can_undo() && IsKeyPressed(KEY_Z)))
-        return Command::Undo;
-    const bool hasHint = !p.info.hint.empty();
-    if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36, false, hasHint) ||
-        (hasHint && IsKeyPressed(KEY_H)))
-        hint = !hint;
-    if (hasHint && hint) {
-        rect(0, h - 136, w, 69, skin.ink);
-        ui::SetCursorScreenPos({20, h - 124});
-        ui::PushTextWrapPos(w - 20);
-        ui::TextWrapped("%s", p.info.hint.c_str());
-        ui::PopTextWrapPos();
+    if (p.watching()) {
+        if (!p.finished()) {
+            if (button(paused ? "Resume" : "Pause", undoX, h - 52, 86, 36) || IsKeyPressed(KEY_SPACE))
+                paused = !paused;
+            const std::string speed = std::to_string(playbackSpeed) + "x";
+            if (button(speed.c_str(), w - 104, h - 52, 86, 36))
+                playbackSpeed = playbackSpeed == 8 ? 1 : playbackSpeed * 2;
+        }
+    } else {
+        if (button("Undo", undoX, h - 52, 86, 36, false, p.can_undo()) ||
+            (p.can_undo() && IsKeyPressed(KEY_Z)))
+            return Command::Undo;
+        const bool hasHint = !p.info.hint.empty();
+        if (button(hint ? "Hide" : "Hint", w - 104, h - 52, 86, 36, false, hasHint) ||
+            (hasHint && IsKeyPressed(KEY_H)))
+            hint = !hint;
+        if (hasHint && hint) {
+            rect(0, h - 136, w, 69, skin.ink);
+            ui::SetCursorScreenPos({20, h - 124});
+            ui::PushTextWrapPos(w - 20);
+            ui::TextWrapped("%s", p.info.hint.c_str());
+            ui::PopTextWrapPos();
+        }
     }
     if (stats)
         text(16, 78,
              std::to_string(GetFPS()) + " FPS" + (p.world.batch_statics_debug() ? "  F9 reference" : ""),
              skin.cream);
-    if (p.solved || p.expired) {
+    if (p.finished()) {
         rect(0, 65, w, h - 132, skin.overlay);
         float cx = w / 2, cy = h / 2;
-        rect(cx - 212, cy - 108, 424, 218, skin.ink);
-        rect(cx - 208, cy - 104, 416, 208, skin.panel);
-        centered(cx, cy - 73, p.solved ? "Level clear!" : "Time's up", skin.gold, 32);
+        const bool save = p.solved && !p.watching();
+        const float half = save ? 144 : 108;
+        rect(cx - 212, cy - half, 424, half * 2, skin.ink);
+        rect(cx - 208, cy - half + 4, 416, half * 2 - 8, skin.panel);
+        cy -= half - 108;
+        centered(cx, cy - 73, p.watching() ? "Replay complete" : p.solved ? "Level clear!" : "Time's up",
+                 skin.gold, 32);
         centered(cx, cy - 22, std::to_string(p.moves) + " moves", skin.cream);
         ui::PushID("level-result");
-        const bool primary = button(p.solved && !testing ? "Continue" : "Retry", cx - 170, cy + 30, 160, 44, true);
-        const bool leave = button(testing ? "Editor" : "Levels", cx + 10, cy + 30, 160, 44);
+        const bool next = p.solved && !testing && !p.watching();
+        const bool primary = button(p.watching() ? "Replay again" : next ? "Continue" : "Retry",
+                                    cx - 170, cy + 30, 160, 44, true);
+        const bool leave = button(p.watching() ? "Replays" : testing ? "Editor" : "Levels",
+                                  cx + 10, cy + 30, 160, 44);
+        const bool store = save && button(replaySaved ? "Replay saved" : "Save Replay", cx - 170, cy + 90,
+                                          340, 40, false, !replaySaved);
         ui::PopID();
-        if (primary)
-            return p.solved && !testing ? Command::Next : Command::Restart;
-        if (leave)
-            return testing ? Command::Edit : Command::Browse;
+        if (!error.empty()) centered(cx, cy + 143, error, skin.gold, 16);
+        if (store) return Command::SaveReplay;
+        if (primary) return next ? Command::Next : Command::Restart;
+        if (leave) return testing ? Command::Edit : Command::Browse;
     }
     return Command::None;
 }
@@ -552,7 +623,7 @@ Command GameUI::draw(const LevelLibrary& library, const Puzzle* puzzle) {
         break;
     }
     if (IsKeyPressed(KEY_ESCAPE) && screen != Screen::Main && screen != Screen::Edit)
-        command = testing ? Command::Edit : Command::Home;
+        command = puzzle && puzzle->watching() ? Command::Browse : testing ? Command::Edit : Command::Home;
     ui::End();
     ui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ui::GetDrawData());

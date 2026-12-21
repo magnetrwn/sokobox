@@ -19,8 +19,12 @@
   </main>
 
   <dialog id="sets" aria-labelledby="title">
-    <h1 id="title">Levelsets</h1>
-    <p>Save in the editor first. Download a ZIP to back up your work or move it to another device.</p>
+    <h1 id="title">Load/Save</h1>
+    <div class="categories">
+      <button id="showSets" type="button" aria-pressed="true">Levelsets</button>
+      <button id="showReplays" type="button" aria-pressed="false">Replays</button>
+    </div>
+    <p id="instructions"></p>
     <ul id="library"></ul>
     <p id="notice" role="status">Import a ZIP containing one levelset.ini and its .bin files.</p>
     <div class="actions">
