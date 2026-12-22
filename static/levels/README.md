@@ -60,7 +60,7 @@ TRACK_EXPRESSION = notes=[0,3,7,10], n=notes[(t>>12)&3], sin(2*PI*220*pow(2,n/12
   The 8 MiB limit includes the runtime and sample buffer. A rejected
   allocation can trigger an error even when current usage is low.
   A track also has a 512 KiB stack limit, a 16 KiB source limit and a
-  cooperative 20 ms execution budget per block of up to 2048 samples.
+  cooperative 50 ms execution budget per block of up to 2048 samples.
   A script error stops music and leaves the puzzle running.
 - Each track gets a separate in-process runtime without game bindings,
   filesystem access, networking or a module loader. The runtime shares

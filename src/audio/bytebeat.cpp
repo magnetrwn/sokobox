@@ -9,7 +9,7 @@
 namespace audio {
 namespace {
 using Clock = std::chrono::steady_clock;
-constexpr auto budget = std::chrono::milliseconds(20);
+constexpr auto budget = std::chrono::milliseconds(50);
 constexpr size_t stackLimit = 512 * 1024;
 
 // Compile once without executing the imported expression. The sample function
@@ -75,7 +75,7 @@ struct Bytebeat::Runtime {
         JSValue error = JS_GetException(ctx);
         std::string message = "Track execution failed";
         if (Clock::now() >= deadline) {
-            message = "Track exceeded the 20 ms execution budget";
+            message = "Track exceeded the " + std::to_string(budget.count()) + " ms execution budget";
         } else if (JS_IsString(error) || JS_IsError(error)) {
             const char* text = JS_ToCString(ctx, error);
             if (text) {
