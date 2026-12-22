@@ -4,7 +4,8 @@
 #include <filesystem>
 #include <cstdio>
 
-Editor::Editor(IsometricView& view, MergedTexture& atlas) : iso(view), merged(atlas) {
+Editor::Editor(IsometricView& view, MergedTexture& atlas, audio::AudioManager* audio)
+    : music(audio), iso(view), merged(atlas) {
     new_set();
 }
 
@@ -275,6 +276,21 @@ void Editor::save(const std::string& root) {
     header["LEVELSET_AUTHOR"] = set.author;
     header["LEVELSET_DESCRIPTION"] = set.description;
     header["LEVELSET_COUNT"] = std::to_string(boards.size());
+    for (const auto& [id, track] : set.tracks) {
+        auto& section = ini.sections["Set.Tracks." + std::to_string(id)];
+        section["TRACK_NAME"] = checked(track.name);
+        section["TRACK_MODE"] = track.mode == audio::Mode::Float ? "float" :
+                                track.mode == audio::Mode::Signed ? "signed" : "unsigned";
+        section["TRACK_SAMPLE_RATE"] = std::to_string(track.rate);
+        section["TRACK_VOLUME"] = std::to_string(track.volume);
+        auto& text = section["TRACK_EXPRESSION"];
+        for (char ch : track.source) {
+            if (ch == '\n')
+                text += "\\n";
+            else if (ch != '\r')
+                text += ch;
+        }
+    }
     std::vector<std::string> files;
     bool drafts = false;
 
@@ -296,6 +312,8 @@ void Editor::save(const std::string& root) {
         std::string id = std::to_string(l.id);
         auto& section = ini.sections["Set.Levels." + id];
         section["LEVEL_ID"] = id;
+        if (l.track >= 0)
+            section["LEVEL_TRACK"] = std::to_string(l.track);
         section["LEVEL_NAME"] = checked(l.name);
         section["LEVEL_DESCRIPTION"] = l.description;
         section["LEVEL_HINT"] = l.hint;

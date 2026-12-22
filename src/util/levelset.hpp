@@ -1,11 +1,14 @@
 #pragma once
 #include "typedef.hpp"
+#include "../audio/bytebeat.hpp"
+#include <map>
 #include <string>
 #include <vector>
 
 struct LevelInfo {
     std::string name, description, hint, type, path;
     usize id{}, width{}, height{}, x{}, y{}, timeout{};
+    int track = -1;
     bool valid = false;
     bool gem_goal() const { return type == "gem"; }
     bool supported() const { return type == "box" || gem_goal(); }
@@ -15,6 +18,7 @@ struct LevelInfo {
 struct LevelSet {
     std::string name, author, description;
     std::vector<LevelInfo> levels;
+    std::map<int, audio::Track> tracks;
     // Web imports can return a newly composed name.
     // cppcheck-suppress returnByReference
     std::string display_name() const;

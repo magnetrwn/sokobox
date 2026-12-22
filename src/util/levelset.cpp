@@ -47,6 +47,30 @@ LevelSet LevelSet::read(const std::string& directory) {
     set.name = required(header, "LEVELSET_NAME");
     set.author = header["LEVELSET_AUTHOR"];
     set.description = header["LEVELSET_DESCRIPTION"];
+    for (const auto& [key, fields] : ini.sections) {
+        const std::string prefix = "Set.Tracks.";
+        if (key.compare(0, prefix.size(), prefix) != 0)
+            continue;
+        auto id = key.substr(prefix.size());
+        if (id.empty() || id.size() > 9 || id.find_first_not_of("0123456789") != std::string::npos)
+            throw std::runtime_error("Invalid track ID");
+        auto& track = set.tracks[std::stoi(id)];
+        track.name = required(fields, "TRACK_NAME");
+        track.source = required(fields, "TRACK_EXPRESSION");
+        for (size_t i = 0; (i = track.source.find("\\n", i)) != std::string::npos; ++i)
+            track.source.replace(i, 2, "\n");
+        auto mode = required(fields, "TRACK_MODE");
+        if (mode == "signed")
+            track.mode = audio::Mode::Signed;
+        else if (mode == "float")
+            track.mode = audio::Mode::Float;
+        else if (mode != "unsigned")
+            throw std::runtime_error("Invalid track mode");
+        track.rate = number(fields, "TRACK_SAMPLE_RATE");
+        track.volume = number(fields, "TRACK_VOLUME");
+        if (!track.rate || track.rate > audio::maxRate || track.volume > 100)
+            throw std::runtime_error("Invalid track rate or volume");
+    }
     const usize count = number(header, "LEVELSET_COUNT");
     if (!count || count + 1 > ini.sections.size())
         throw std::runtime_error("Missing level sections");
@@ -54,6 +78,8 @@ LevelSet LevelSet::read(const std::string& directory) {
         auto& section = ini.sections["Set.Levels." + std::to_string(i)];
         LevelInfo level;
         level.id = number(section, "LEVEL_ID");
+        if (section.count("LEVEL_TRACK"))
+            level.track = number(section, "LEVEL_TRACK");
         level.name = required(section, "LEVEL_NAME");
         level.description = section["LEVEL_DESCRIPTION"];
         level.hint = section["LEVEL_HINT"];

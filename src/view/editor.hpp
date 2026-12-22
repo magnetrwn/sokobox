@@ -2,6 +2,8 @@
 #include "puzzle.hpp"
 #include <memory>
 
+namespace audio { class AudioManager; }
+
 // Palette IDs after the player start refer to the animated item atlas.
 constexpr int first_gem_brush = 56;
 constexpr int first_item_brush = first_gem_brush + int(gem_types.size());
@@ -19,6 +21,7 @@ class Editor {
         usize w{}, h{}, x{}, y{};
         std::vector<WorldElement> cells;
     };
+    audio::AudioManager* music;
     IsometricView& iso;
     MergedTexture& merged;
     std::vector<std::unique_ptr<World>> boards;
@@ -51,7 +54,7 @@ class Editor {
 
   public:
     LevelSet set;
-    Editor(IsometricView& iso, MergedTexture& merged);
+    Editor(IsometricView& iso, MergedTexture& merged, audio::AudioManager* audio = nullptr);
     LevelInfo& level() { return set.levels[current]; }
     World& board() { return *boards[current]; }
     void add_level(usize width, usize height);

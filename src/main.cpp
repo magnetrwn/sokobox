@@ -1,4 +1,5 @@
 #include <raylib.h>
+#include "audio/audiomanager.hpp"
 #include "atlas.hpp"
 #include "isoview.hpp"
 #include "world.hpp"
@@ -63,7 +64,12 @@ struct Game {
     Atlas atlas_player{PLAYER.c_str(), PLAYER_SZ};
     IsometricView isometric{{WINDOW_W, WINDOW_H}, {WINDOW_W / 2, TILES_SCALE / 4}};
     MergedTexture merged = MergedTexture::build({&atlas_graphics, &atlas_animated, &atlas_static, &atlas_player});
+#ifdef __EMSCRIPTEN__
     Editor editor{isometric, merged};
+#else
+    audio::AudioManager music;
+    Editor editor{isometric, merged, &music};
+#endif
     CheckerFloor floor{theme::skin.darkFloor, theme::skin.lightFloor};
     GameUI ui{isometric, editor};
     LevelLibrary library;
@@ -88,6 +94,20 @@ struct Game {
         isometric.load(atlas_player, TILES_SCALE / PLAYER_SZ);
     }
 
+    void start_music(const LevelSet& set, const LevelInfo& level) {
+#ifndef __EMSCRIPTEN__
+        music.stop();
+        auto it = set.tracks.find(level.track);
+        if (it == set.tracks.end())
+            return;
+        try {
+            music.play(audio::Bytebeat(it->second), it->second);
+        } catch (const std::invalid_argument& e) {
+            TraceLog(LOG_WARNING, "Skipping track: %s", e.what());
+        }
+#endif
+    }
+
     std::unique_ptr<Puzzle> load_replay() {
         auto replay = Replay::read(ui.replays.entries.at(ui.replayIndex).path);
         // Prefer the original location, then allow renamed/reordered and imported copies.
@@ -102,8 +122,11 @@ struct Game {
                     } catch (const std::exception&) {
                         continue; // An unrelated missing board must not block other matches.
                     }
-                    if (Replay::fingerprint(level, board) == replay.info.fingerprint)
-                        return std::make_unique<Puzzle>(level, isometric, merged, &board, std::move(replay));
+                    if (Replay::fingerprint(level, board) == replay.info.fingerprint) {
+                        auto game = std::make_unique<Puzzle>(level, isometric, merged, &board, std::move(replay));
+                        start_music(set, level);
+                        return game;
+                    }
                 }
             }
         }
@@ -117,6 +140,11 @@ struct Game {
         const float scale = pixels / WINDOW_W;
         rlViewport(0, 0, pixels, int(roundf(WINDOW_H * scale)));
         ImGui::GetIO().DisplayFramebufferScale = {scale, scale};
+#endif
+#ifndef __EMSCRIPTEN__
+        if (ui.screen == Screen::Play)
+            music.pause(ui.paused);
+        music.update();
 #endif
         BeginDrawing();
         ClearBackground(theme::skin.background);
@@ -132,6 +160,9 @@ struct Game {
                     ui.error = e.what();
                     puzzle.reset();
                     ui.screen = Screen::Levels;
+#ifndef __EMSCRIPTEN__
+                    music.stop();
+#endif
                     EndDrawing();
                     return;
                 }
@@ -213,6 +244,9 @@ struct Game {
             ui.screen = Screen::Main;
             break;
         case Command::Edit:
+#ifndef __EMSCRIPTEN__
+            music.stop();
+#endif
             puzzle.reset();
             ui.testing = false;
             ui.screen = Screen::Edit;
@@ -241,6 +275,7 @@ struct Game {
                     if (ui.testing) info.valid = true;
                     puzzle = std::make_unique<Puzzle>(info, isometric, merged, ui.testing ? &editor.board() : nullptr);
                     puzzle->player.layout = ui.layout;
+                    start_music(ui.testing ? editor.set : library.sets.at(ui.setIndex), info);
                 }
                 ui.error.clear();
                 ui.paused = ui.replaySaved = false;
@@ -269,6 +304,10 @@ struct Game {
         default:
             break;
         }
+#ifndef __EMSCRIPTEN__
+        if (ui.screen != Screen::Play && ui.screen != Screen::Edit)
+            music.stop();
+#endif
     }
 };
 
