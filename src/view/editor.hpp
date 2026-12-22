@@ -53,7 +53,7 @@ class Editor {
     audio::Track defaultPreview;
     int selectedTrack = -1;
     uint64_t seek = 0;
-    bool refreshTrack = false;
+    bool refreshTrack = false, applyingTracks = false;
     std::string trackError;
     void picker();
     void reset_view();

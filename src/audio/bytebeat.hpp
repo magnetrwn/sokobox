@@ -27,7 +27,6 @@ class Bytebeat {
     static constexpr size_t blockSize = 2048;
 
     explicit Bytebeat(const Track& track, uint64_t start = 0);
-    Bytebeat(Bytebeat&&) noexcept;
     ~Bytebeat();
     void render(float* samples, size_t count);
     size_t memory_used() const;

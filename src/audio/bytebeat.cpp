@@ -51,7 +51,7 @@ float normalize(double value, Mode mode) {
 }
 } // namespace
 
-// Kept at a stable address so moving a track never invalidates its interrupt handler.
+// The interrupt handler retains this address for the lifetime of the runtime.
 struct Bytebeat::Runtime {
     JSRuntime* vm = JS_NewRuntime();
     JSContext* ctx = nullptr;
@@ -141,7 +141,6 @@ Bytebeat::Bytebeat(const Track& track, uint64_t start) : mode(track.mode), curso
     runtime->compile(track);
 }
 
-Bytebeat::Bytebeat(Bytebeat&&) noexcept = default;
 Bytebeat::~Bytebeat() = default;
 
 void Bytebeat::render(float* samples, size_t count) {

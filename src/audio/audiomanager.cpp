@@ -1,8 +1,6 @@
 #include "audiomanager.hpp"
 #include "levelset.hpp"
 #include <algorithm>
-#include <stdexcept>
-#include <utility>
 
 namespace audio {
 TrackPlayer::~TrackPlayer() {
@@ -11,84 +9,62 @@ TrackPlayer::~TrackPlayer() {
         UnloadAudioStream(stream);
 }
 
-bool TrackPlayer::play(Bytebeat beat, const Track& track) {
+bool TrackPlayer::play(const Track& track, uint64_t start) {
     if (!IsAudioStreamValid(stream) && IsAudioDeviceReady())
         stream = LoadAudioStream(maxRate, 32, 1);
     if (!IsAudioStreamValid(stream))
         return false;
     stop();
-    rate = track.rate;
-    synth.emplace(std::move(beat));
-    nextMeasurement = 0;
-    phase = maxRate;
+    worker.start(channel, track, start);
+    requested = true;
+    block.start = start;
     volume(track.volume);
-    update();
-    if (active())
-        PlayAudioStream(stream);
     return true;
 }
 
-void TrackPlayer::fill() {
-    // Hold each source sample until the next track tick. A fixed output rate
-    // keeps buffer latency independent of the selected Bytebeat rate.
-    start = synth->position();
-    if (rate == maxRate) {
-        synth->render(buffer.data(), buffer.size());
-    } else {
-        // Count the ticks through the last output frame before crossing into JS.
-        const size_t count = (phase + (buffer.size() - 1) * rate) / maxRate;
-        synth->render(source.data(), count);
-        size_t index = 0;
-        for (auto& out : buffer) {
-            if (phase >= maxRate) {
-                sample = source[index++];
-                phase -= maxRate;
-            }
-            out = sample;
-            phase += rate;
-        }
-    }
-    UpdateAudioStream(stream, buffer.data(), int(buffer.size()));
-}
-
 void TrackPlayer::update() {
-    // Raylib streams are double buffered. Bound the work even after a stall.
-    try {
-        for (int i = 0; i < 2 && playing() && IsAudioStreamProcessed(stream); ++i)
-            fill();
-    } catch (const std::invalid_argument& e) {
-        // Preserve the last reading and diagnostic for the Sequencer.
-        const auto last = synth->memory_used();
+    if (!active())
+        return;
+    auto latest = worker.status(channel);
+    if (!latest.error.empty()) {
         stop();
-        used = last;
-        failure = e.what();
-        TraceLog(LOG_WARNING, "Stopping music: %s", failure.c_str());
+        TraceLog(LOG_WARNING, "Stopping music: %s", latest.error.c_str());
     }
-}
+    status = std::move(latest);
+    if (!playing())
+        return;
 
-size_t TrackPlayer::memory_used() {
-    // Computing usage walks the heap. Only sample it while the meter is visible.
-    if (active() && GetTime() >= nextMeasurement) {
-        used = synth->memory_used();
-        nextMeasurement = GetTime() + 0.2;
+    // Prime raylib's double buffer only after the worker has a block in reserve.
+    bool submitted = false;
+    for (int i = 0; i < 2 && IsAudioStreamProcessed(stream); ++i) {
+        if (!worker.pop(channel, block, !started && !submitted))
+            break;
+        UpdateAudioStream(stream, block.samples.data(), int(block.samples.size()));
+        submitted = true;
     }
-    return used;
+    if (!started && submitted) {
+        PlayAudioStream(stream);
+        started = true;
+    }
 }
 
 void TrackPlayer::stop() {
-    if (active())
+    if (started)
         StopAudioStream(stream);
-    synth.reset();
-    failure.clear();
-    used = 0;
-    paused = false;
-    start = 0;
+    if (requested)
+        worker.stop(channel);
+    requested = started = paused = false;
+    status = {};
+    block = {};
 }
 
 void TrackPlayer::pause(bool value) {
     if (!active() || value == paused)
         return;
     paused = value;
+    worker.pause(channel, paused);
+    if (!started)
+        return;
     if (paused)
         PauseAudioStream(stream);
     else
@@ -121,12 +97,8 @@ void AudioManager::select(const Track* track) {
         background.volume(track->volume);
         return;
     }
-    try {
-        if (background.play(Bytebeat(*track), *track))
-            current = *track;
-    } catch (const std::invalid_argument& e) {
-        TraceLog(LOG_WARNING, "Skipping track: %s", e.what());
-    }
+    if (background.play(*track))
+        current = *track;
 }
 
 void AudioManager::menu(int global) {

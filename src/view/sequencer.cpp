@@ -4,7 +4,6 @@
 #include "theme.hpp"
 #include <misc/cpp/imgui_stdlib.h>
 #include <cstdio>
-#include <stdexcept>
 
 namespace {
 namespace ui = ImGui;
@@ -85,18 +84,19 @@ void Editor::track_controls(audio::Track& track) {
                                       flags | ImGuiInputTextFlags_WordWrap);
     if (changed || refreshTrack) {
         refreshTrack = false;
-        try {
-            audio::Bytebeat next(track, music->position());
-            trackError.clear();
-            if (music->active()) {
-                bool paused = !music->playing();
-                music->play(std::move(next), track);
+        trackError.clear();
+        if (!music->active())
+            music->stop();
+        music->validate({{selectedTrack, track}});
+    }
+    if (!applyingTracks) {
+        if (auto result = music->validation()) {
+            trackError = result->error;
+            if (trackError.empty() && music->active()) {
+                const bool paused = !music->playing();
+                music->play(track, music->position());
                 music->pause(paused);
-            } else {
-                music->stop();
             }
-        } catch (const std::invalid_argument& e) {
-            trackError = e.what();
         }
     }
 
@@ -104,12 +104,8 @@ void Editor::track_controls(audio::Track& track) {
     memory_meter(*music);
     auto play = [&](uint64_t t) {
         seek = t;
-        try {
-            if (!music->play(audio::Bytebeat(track, t), track))
-                status = "Audio device unavailable.";
-        } catch (const std::invalid_argument& e) {
-            trackError = e.what();
-        }
+        if (!music->play(track, t))
+            status = "Audio device unavailable.";
     };
     ui::BeginDisabled(!trackError.empty() && !music->active());
     if (ui::Button(music->playing() ? "Pause" : "Play", {90, 34})) {
@@ -155,6 +151,7 @@ void Editor::sequencer() {
     const auto size = ui::GetIO().DisplaySize;
     const float side = std::min(280.f, size.x * 0.26f);
     auto& tracks = draft.tracks;
+    ui::BeginDisabled(applyingTracks);
     auto select_track = [&](int id) {
         music->stop();
         seek = 0;
@@ -245,20 +242,36 @@ void Editor::sequencer() {
     ui::SetCursorScreenPos({size.x - 164, size.y - 56});
     ui::PushStyleColor(ImGuiCol_Button, skin.gold);
     ui::PushStyleColor(ImGuiCol_Text, skin.navy);
-    bool apply = ui::Button("Apply", {144, 34});
+    bool apply = ui::Button(applyingTracks ? "Checking..." : "Apply", {144, 34});
     ui::PopStyleColor(2);
+    ui::EndDisabled();
     if (apply) {
         for (const auto& [id, track] : tracks) {
-            try {
-                if (track.name.find_first_not_of(" \t") == std::string::npos)
-                    throw std::invalid_argument("Enter a track name.");
-                audio::Bytebeat check(track);
-            } catch (const std::invalid_argument& e) {
+            if (track.name.find_first_not_of(" \t") == std::string::npos) {
                 select_track(id);
-                status = e.what();
+                status = "Enter a track name.";
                 return;
             }
         }
+        if (!tracks.empty()) {
+            music->validate(tracks);
+            applyingTracks = true;
+        }
+    }
+    if (applyingTracks) {
+        auto result = music->validation();
+        if (!result)
+            return;
+        applyingTracks = false;
+        if (!result->error.empty()) {
+            select_track(result->id);
+            refreshTrack = false;
+            trackError = result->error;
+            return;
+        }
+        apply = true;
+    }
+    if (apply) {
         set = std::move(draft);
         dirty = true;
     }

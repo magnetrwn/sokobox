@@ -1,39 +1,36 @@
 #pragma once
-#include "bytebeat.hpp"
+#include "synthworker.hpp"
 #include <raylib.h>
-#include <array>
-#include <optional>
+#include <utility>
 
 namespace audio {
+// The game thread owns raylib streams and consumes only completed blocks.
 class TrackPlayer {
+    SynthWorker& worker;
+    SynthWorker::Channel channel;
     AudioStream stream{};
-    std::optional<Bytebeat> synth;
-    bool paused = false;
-    int rate = 0, phase = 0;
-    float sample = 0;
-    uint64_t start = 0;
-    std::array<float, Bytebeat::blockSize> buffer{}, source{};
-    std::string failure;
-    size_t used = 0;
-    double nextMeasurement = 0;
-    void fill();
+    bool requested = false, started = false, paused = false;
+    SynthWorker::Block block{};
+    SynthWorker::Status status;
 
   public:
-    TrackPlayer() = default;
+    TrackPlayer(SynthWorker& worker, SynthWorker::Channel channel) : worker(worker), channel(channel) {}
     TrackPlayer(const TrackPlayer&) = delete;
     TrackPlayer& operator=(const TrackPlayer&) = delete;
     ~TrackPlayer();
-    bool play(Bytebeat beat, const Track& track);
-    size_t memory_used();
-    const std::string& error() const { return failure; }
+    bool play(const Track& track, uint64_t start = 0);
+    size_t memory_used() const { return status.used; }
+    const std::string& error() const { return status.error; }
     void update();
     void stop();
     void pause(bool value);
     void volume(int percent);
-    bool active() const { return synth.has_value(); }
+    bool active() const { return requested; }
     bool playing() const { return active() && !paused; }
-    uint64_t position() const { return start; }
-    const auto& waveform() const { return buffer; }
+    uint64_t position() const { return block.start; }
+    const auto& waveform() const { return block.samples; }
+    void validate(std::map<int, Track> tracks) { worker.validate(std::move(tracks)); }
+    auto validation() { return worker.validation(); }
 };
 
 // The preview has its own stream so it never rewinds the background synth.
@@ -42,13 +39,14 @@ class AudioManager {
         Device();
         ~Device();
     } device;
-    TrackPlayer background;
+    SynthWorker worker;
+    TrackPlayer background{worker, SynthWorker::Background};
     std::optional<Track> current;
     std::optional<int> menuSelection;
     void select(const Track* track);
 
   public:
-    TrackPlayer preview;
+    TrackPlayer preview{worker, SynthWorker::Preview};
     void menu(int global);
     void level(const Track* track);
     void update(bool suspendBackground);
