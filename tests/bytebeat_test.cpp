@@ -7,6 +7,14 @@ int main() {
     Expression notes("notes=[0,3,7,10], note=notes[(t>>12)&3], note==7 ? pow(2,3) : note", 8000);
     assert(notes.evaluate(4096) == 3 && notes.evaluate(8192) == 8);
     assert(Expression("(-1 >>> 1) + (-3 >> 1)", 8000).evaluate(0) == 2147483645);
+    Expression feedback(R"((t/=48E3)?(P="AB".charCodeAt(t*48E3&1)-64,l+=r+=P,l):l=r=0)", 48000);
+    assert(feedback.evaluate(0) == 0);
+    assert(feedback.evaluate(1) == 2);
+    assert(feedback.evaluate(2) == 5);
+    assert(feedback.evaluate(3) == 10);
+    feedback.reset();
+    assert(feedback.evaluate(1) == 2);
+    assert(Expression("2**3**2 + tan(0) + atan2(0,1)", 48000).evaluate(0) == 512);
     Track track;
     track.source = "t";
     Bytebeat wave(track);

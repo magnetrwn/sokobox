@@ -22,7 +22,10 @@ class Bytebeat {
   public:
     explicit Bytebeat(const Track& track);
     void render(float* samples, size_t count);
-    void seek(uint64_t t) { cursor = t; }
+    void seek(uint64_t t) {
+        expression.reset();
+        cursor = t;
+    }
     uint64_t position() const { return cursor; }
 };
 } // namespace audio

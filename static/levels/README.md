@@ -46,10 +46,17 @@ TRACK_EXPRESSION = notes=[0,3,7,10], n=notes[(t>>12)&3], sin(2*PI*220*pow(2,n/12
 - `unsigned` and `signed` floor and wrap to eight bits. Their respective
   midpoints are 128 and 0. `float` clamps to the range −1 to 1.
 - Expressions support arithmetic, remainder, comparisons, `?:`, bitwise
-  operators including `>>>`, `PI`, `sin`, `cos`, `abs`, `floor`, `min`, `max`
-  and `pow`. Define local values and constant arrays with comma-separated
+  operators including `>>>`, `**`, `PI`, `sin`, `cos`, `tan`, `asin`, `acos`,
+  `atan`, `atan2`, `abs`, `floor`, `min`, `max` and `pow`. Use plain ASCII note
+  strings such as `"ACDE".charCodeAt(t>>12&3)` without escape sequences.
+  Define variables and constant arrays with comma-separated
   assignments before the final expression. The editor saves line breaks
   as literal `\n` in the INI file.
+- Variables start at zero and persist between samples. Assignments such as
+  `l+=r+=0.01` update them. Each sample starts with a fresh `t`, so
+  `t/=rate` converts it to seconds for that sample. Only the selected branch
+  of `?:` runs. Seeking or recompiling clears variable history. Use Restart
+  for exact playback of tracks with feedback.
 - Playback continues until the level changes or you leave play. Use
   `t % 32000` in place of `t` for a 32000-sample repeating phrase.
 
