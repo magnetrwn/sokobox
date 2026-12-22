@@ -1,0 +1,3 @@
+quickjs-amalgam.c -whitespace
+quickjs.h -whitespace
+LICENSE -whitespace
