@@ -346,16 +346,22 @@ void Editor::settings() {
 #ifndef __EMSCRIPTEN__
     ui::TextUnformatted("Music track");
     ui::SetNextItemWidth(-1);
-    auto& tracks = draft.tracks;
-    if (ui::BeginCombo("##track", tracks.count(l.track) ? tracks.at(l.track).name.c_str() : "None")) {
+    const auto* selected = draft.track(l.track);
+    if (ui::BeginCombo("##track", selected ? selected->name.c_str() : "None")) {
         if (ui::Selectable("None", l.track < 0))
             l.track = -1;
-        for (const auto& [id, track] : tracks) {
-            ui::PushID(id);
-            if (ui::Selectable(track.name.c_str(), l.track == id))
-                l.track = id;
-            ui::PopID();
-        }
+        auto list = [&](const LevelSet::Tracks& tracks) {
+            for (const auto& [id, track] : tracks) {
+                ui::PushID(id);
+                if (ui::Selectable(track.name.c_str(), l.track == id))
+                    l.track = id;
+                ui::PopID();
+            }
+        };
+        ui::PushStyleColor(ImGuiCol_Text, defaultTrackColor);
+        list(LevelSet::default_tracks());
+        ui::PopStyleColor();
+        list(draft.tracks);
         ui::EndCombo();
     }
 #endif
@@ -455,8 +461,7 @@ Editor::Action Editor::draw() {
     left -= 144;
     if (music && button("Sequencer", w - 542, 13, 134)) {
         draft = set;
-        selectedTrack = draft.tracks.count(level().track) ? level().track :
-                        draft.tracks.empty() ? -1 : draft.tracks.begin()->first;
+        selectedTrack = draft.track(level().track) ? level().track : first_track();
         refreshTrack = true;
         trackError.clear();
         seek = 0;

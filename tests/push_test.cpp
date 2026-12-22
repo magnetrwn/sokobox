@@ -630,6 +630,9 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     editor.paint(2, 1, 37);
     editor.paint(3, 1, 42);
     editor.set.tracks[7].source = "a=t>>4,\na==1 ? t : a";
+    editor.set.tracks[7].author = "Composer";
+    editor.set.tracks[7].description = "Test melody";
+    editor.set.levels[0].track = LevelSet::defaultBase;
     editor.level().track = 7;
     editor.save(root);
     LevelLibrary library;
@@ -637,7 +640,10 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     check(library.errors.empty() && library.sets.size() == 1, "Editor output missing from library");
     auto& set = library.sets[0];
     check(set.tracks.at(7).source == editor.set.tracks.at(7).source && set.levels[1].track == 7 &&
-              set.levels[0].track == -1, "Editor lost music");
+              set.levels[0].track == LevelSet::defaultBase && set.tracks.size() == 1 &&
+              set.track(7)->author == "Composer" && set.track(7)->description == "Test melody" &&
+              set.track(LevelSet::defaultBase) && set.track(LevelSet::defaultBase)->author == "SthephanShi",
+          "Editor lost music");
     check(set.name == "Workshop" && set.author == "Player" && set.levels.size() == 2 &&
               set.levels[0].timeout == 75 && set.levels[0].hint == "Move east." && set.levels[1].x == 1 &&
               set.levels[1].height == 4,

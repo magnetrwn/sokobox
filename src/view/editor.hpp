@@ -47,8 +47,11 @@ class Editor {
     void palette();
     void preview();
     void settings();
+    static constexpr unsigned defaultTrackColor = 0xff65b5ff;
+    int first_track() const;
     void sequencer();
     void track_controls(audio::Track& track);
+    audio::Track defaultPreview;
     int selectedTrack = -1;
     uint64_t seek = 0;
     bool refreshTrack = false;

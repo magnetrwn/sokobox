@@ -7,6 +7,7 @@ enum class Mode { Unsigned, Signed, Float };
 inline constexpr int maxRate = 48000;
 struct Track {
     std::string name = "New track";
+    std::string author, description;
     std::string source = "t * ((t >> 12 | t >> 8) & 63 & t >> 4)";
     Mode mode = Mode::Unsigned;
     int rate = 8000;

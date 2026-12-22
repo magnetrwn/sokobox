@@ -279,6 +279,8 @@ void Editor::save(const std::string& root) {
     for (const auto& [id, track] : set.tracks) {
         auto& section = ini.sections["Set.Tracks." + std::to_string(id)];
         section["TRACK_NAME"] = checked(track.name);
+        section["TRACK_AUTHOR"] = track.author;
+        section["TRACK_DESCRIPTION"] = track.description;
         section["TRACK_MODE"] = track.mode == audio::Mode::Float ? "float" :
                                 track.mode == audio::Mode::Signed ? "signed" : "unsigned";
         section["TRACK_SAMPLE_RATE"] = std::to_string(track.rate);
@@ -312,7 +314,9 @@ void Editor::save(const std::string& root) {
         std::string id = std::to_string(l.id);
         auto& section = ini.sections["Set.Levels." + id];
         section["LEVEL_ID"] = id;
-        if (l.track >= 0)
+        if (l.track >= LevelSet::defaultBase)
+            section["LEVEL_TRACK"] = "default:" + std::to_string(l.track - LevelSet::defaultBase);
+        else if (l.track >= 0)
             section["LEVEL_TRACK"] = std::to_string(l.track);
         section["LEVEL_NAME"] = checked(l.name);
         section["LEVEL_DESCRIPTION"] = l.description;

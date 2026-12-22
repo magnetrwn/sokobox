@@ -27,11 +27,22 @@ void waveform(const audio::AudioManager& music, float height) {
 } // namespace
 
 void Editor::track_controls(audio::Track& track) {
-    ui::TextColored(ImColor(skin.mint), "Track name");
-    ui::SetNextItemWidth(-1);
-    ui::InputText("##name", &track.name);
-
+    const bool readOnly = selectedTrack >= LevelSet::defaultBase;
+    const auto flags = readOnly ? ImGuiInputTextFlags_ReadOnly : ImGuiInputTextFlags_None;
     const float width = ui::GetContentRegionAvail().x;
+    ui::TextColored(ImColor(skin.mint), "Track name");
+    ui::SameLine(width * 0.55f);
+    ui::TextColored(ImColor(skin.mint), "Author");
+    ui::SetNextItemWidth(width * 0.55f - 10);
+    ui::InputText("##name", &track.name, flags);
+    ui::SameLine(width * 0.55f);
+    ui::SetNextItemWidth(-1);
+    ui::InputText("##author", &track.author, flags);
+    ui::TextColored(ImColor(skin.mint), "Description");
+    ui::SetNextItemWidth(-1);
+    ui::InputText("##description", &track.description, flags);
+
+    ui::BeginDisabled(readOnly);
     ui::SetNextItemWidth(width * 0.26f);
     int mode = int(track.mode);
     bool changed = ui::Combo("##mode", &mode, "Unsigned\0Signed\0Float\0");
@@ -44,13 +55,15 @@ void Editor::track_controls(audio::Track& track) {
     ui::SetNextItemWidth(-1);
     if (ui::SliderInt("##volume", &track.volume, 0, 100, "Volume %d%%", ImGuiSliderFlags_AlwaysClamp))
         music->volume(track.volume);
+    ui::EndDisabled();
 
     ui::Dummy({0, 4});
     ui::TextColored(ImColor(skin.mint), "Expression");
     ui::SameLine();
     ui::TextColored(ImColor(skin.muted), "  t = sample index    rate = Hz    PI = 3.14159...");
     float remaining = std::max(248.f, ui::GetContentRegionAvail().y - 95);
-    changed |= ui::InputTextMultiline("##expression", &track.source, {-1, remaining * 0.55f});
+    changed |= ui::InputTextMultiline("##expression", &track.source, {-1, remaining * 0.55f},
+                                      flags | ImGuiInputTextFlags_WordWrap);
     if (changed || refreshTrack) {
         refreshTrack = false;
         try {
@@ -104,6 +117,13 @@ void Editor::track_controls(audio::Track& track) {
     ui::TextColored(ImColor(skin.gold), "%s", trackError.c_str());
 }
 
+int Editor::first_track() const {
+    if (!draft.tracks.empty())
+        return draft.tracks.begin()->first;
+    const auto& defaults = LevelSet::default_tracks();
+    return defaults.empty() ? -1 : defaults.begin()->first;
+}
+
 void Editor::sequencer() {
     const auto size = ui::GetIO().DisplaySize;
     const float side = std::min(280.f, size.x * 0.26f);
@@ -119,22 +139,34 @@ void Editor::sequencer() {
 
     ui::SetCursorScreenPos({24, 20});
     ui::TextColored(ImColor(skin.gold), "Sequencer");
+    ui::SameLine(side + 18);
+    ui::TextColored(ImColor(defaultTrackColor), "Orange tracks are read-only defaults. Duplicate to edit.");
     ui::SetCursorScreenPos({24, 66});
     ui::BeginChild("tracks", {side - 36, size.y - 288});
     ui::TextColored(ImColor(skin.mint), "Tracks");
-    for (const auto& [id, track] : tracks) {
-        ui::PushID(id);
-        if (ui::Selectable(track.name.empty() ? "(untitled)" : track.name.c_str(), id == selectedTrack,
-                           0, {0, 34}))
-            select_track(id);
-        ui::PopID();
-    }
+    auto list = [&](const LevelSet::Tracks& bank) {
+        for (const auto& [id, track] : bank) {
+            ui::PushID(id);
+            if (ui::Selectable(track.name.empty() ? "(untitled)" : track.name.c_str(), id == selectedTrack,
+                               0, {0, 34}))
+                select_track(id);
+            if (ui::IsItemHovered())
+                ui::SetTooltip("%s\n%s", track.name.c_str(), track.author.c_str());
+            ui::PopID();
+        }
+    };
+    ui::PushStyleColor(ImGuiCol_Text, defaultTrackColor);
+    list(LevelSet::default_tracks());
+    ui::PopStyleColor();
+    list(tracks);
     ui::EndChild();
     ui::SetCursorScreenPos({24, size.y - 210});
     ui::BeginChild("manage", {side - 36, 124});
     bool create = ui::Button("New track", {-1, 34});
-    ui::BeginDisabled(tracks.empty());
+    ui::BeginDisabled(selectedTrack < 0);
     bool duplicate = ui::Button("Duplicate", {-1, 34});
+    ui::EndDisabled();
+    ui::BeginDisabled(selectedTrack < 0 || selectedTrack >= LevelSet::defaultBase);
     bool remove = ui::Button("Delete", {-1, 34});
     ui::EndDisabled();
     if (create || duplicate) {
@@ -143,7 +175,7 @@ void Editor::sequencer() {
             ++id;
         auto& next = tracks[id];
         if (duplicate) {
-            next = tracks.at(selectedTrack);
+            next = *draft.track(selectedTrack);
             next.name += " (copy)";
         } else {
             next.name = "Track " + std::to_string(id + 1);
@@ -155,18 +187,24 @@ void Editor::sequencer() {
             if (level.track == selectedTrack)
                 level.track = -1;
         tracks.erase(selectedTrack);
-        select_track(tracks.empty() ? -1 : tracks.begin()->first);
+        select_track(first_track());
     }
     ui::EndChild();
 
     ui::GetWindowDrawList()->AddRectFilled({side, 48}, {size.x - 20, size.y - 76}, skin.panel);
     ui::SetCursorScreenPos({side + 18, 66});
     ui::BeginChild("composition", {size.x - side - 56, size.y - 154});
-    if (tracks.empty()) {
+    if (selectedTrack < 0) {
         ui::TextWrapped("Choose New track to start with a Bytebeat expression. Assign music to each level in Settings.");
     } else {
         ui::PushID(selectedTrack);
-        track_controls(tracks.at(selectedTrack));
+        if (selectedTrack >= LevelSet::defaultBase) {
+            if (refreshTrack)
+                defaultPreview = *draft.track(selectedTrack);
+            track_controls(defaultPreview);
+        } else {
+            track_controls(tracks.at(selectedTrack));
+        }
         ui::PopID();
     }
     ui::EndChild();

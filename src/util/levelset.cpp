@@ -11,13 +11,70 @@ std::string required(const Section& fields, const std::string& key) {
     return entry->second;
 }
 
-usize number(const Section& fields, const std::string& key) {
-    auto text = required(fields, key);
-    if (text.size() > 9 || text.find_first_not_of("0123456789") != std::string::npos)
+usize parse_number(const std::string& text, const std::string& key) {
+    if (text.empty() || text.size() > 9 || text.find_first_not_of("0123456789") != std::string::npos)
         throw std::runtime_error("Invalid " + key);
     return std::stoul(text);
 }
+
+usize number(const Section& fields, const std::string& key) {
+    return parse_number(required(fields, key), key);
+}
+
+LevelSet::Tracks read_tracks(const inipp::Ini<char>& ini, int base) {
+    LevelSet::Tracks tracks;
+    for (const auto& [key, fields] : ini.sections) {
+        const std::string prefix = "Set.Tracks.";
+        if (key.compare(0, prefix.size(), prefix) != 0)
+            continue;
+        auto id = key.substr(prefix.size());
+        if (id.empty() || id.size() > 9 || id.find_first_not_of("0123456789") != std::string::npos)
+            throw std::runtime_error("Invalid track ID");
+        auto& track = tracks[base + std::stoi(id)];
+        track.name = required(fields, "TRACK_NAME");
+        if (fields.count("TRACK_AUTHOR"))
+            track.author = fields.at("TRACK_AUTHOR");
+        if (fields.count("TRACK_DESCRIPTION"))
+            track.description = fields.at("TRACK_DESCRIPTION");
+        track.source = required(fields, "TRACK_EXPRESSION");
+        for (size_t i = 0; (i = track.source.find("\\n", i)) != std::string::npos; ++i)
+            track.source.replace(i, 2, "\n");
+        auto mode = required(fields, "TRACK_MODE");
+        if (mode == "signed")
+            track.mode = audio::Mode::Signed;
+        else if (mode == "float")
+            track.mode = audio::Mode::Float;
+        else if (mode != "unsigned")
+            throw std::runtime_error("Invalid track mode");
+        track.rate = number(fields, "TRACK_SAMPLE_RATE");
+        track.volume = number(fields, "TRACK_VOLUME");
+        if (!track.rate || track.rate > audio::maxRate || track.volume > 100)
+            throw std::runtime_error("Invalid track rate or volume");
+    }
+    return tracks;
+}
 } // namespace
+
+const LevelSet::Tracks& LevelSet::default_tracks() {
+    static const Tracks defaults = [] {
+        std::ifstream input(SETTINGS_FILE);
+        inipp::Ini<char> ini;
+        ini.parse(input);
+        try {
+            return read_tracks(ini, defaultBase);
+        } catch (const std::runtime_error& e) {
+            TraceLog(LOG_WARNING, "Ignoring default music library: %s", e.what());
+            return Tracks{};
+        }
+    }();
+    return defaults;
+}
+
+const audio::Track* LevelSet::track(int id) const {
+    const auto& bank = id >= defaultBase ? default_tracks() : tracks;
+    auto it = bank.find(id);
+    return it == bank.end() ? nullptr : &it->second;
+}
 
 std::string LevelSet::display_name() const {
 #ifdef __EMSCRIPTEN__
@@ -47,30 +104,7 @@ LevelSet LevelSet::read(const std::string& directory) {
     set.name = required(header, "LEVELSET_NAME");
     set.author = header["LEVELSET_AUTHOR"];
     set.description = header["LEVELSET_DESCRIPTION"];
-    for (const auto& [key, fields] : ini.sections) {
-        const std::string prefix = "Set.Tracks.";
-        if (key.compare(0, prefix.size(), prefix) != 0)
-            continue;
-        auto id = key.substr(prefix.size());
-        if (id.empty() || id.size() > 9 || id.find_first_not_of("0123456789") != std::string::npos)
-            throw std::runtime_error("Invalid track ID");
-        auto& track = set.tracks[std::stoi(id)];
-        track.name = required(fields, "TRACK_NAME");
-        track.source = required(fields, "TRACK_EXPRESSION");
-        for (size_t i = 0; (i = track.source.find("\\n", i)) != std::string::npos; ++i)
-            track.source.replace(i, 2, "\n");
-        auto mode = required(fields, "TRACK_MODE");
-        if (mode == "signed")
-            track.mode = audio::Mode::Signed;
-        else if (mode == "float")
-            track.mode = audio::Mode::Float;
-        else if (mode != "unsigned")
-            throw std::runtime_error("Invalid track mode");
-        track.rate = number(fields, "TRACK_SAMPLE_RATE");
-        track.volume = number(fields, "TRACK_VOLUME");
-        if (!track.rate || track.rate > audio::maxRate || track.volume > 100)
-            throw std::runtime_error("Invalid track rate or volume");
-    }
+    set.tracks = read_tracks(ini, 0);
     const usize count = number(header, "LEVELSET_COUNT");
     if (!count || count + 1 > ini.sections.size())
         throw std::runtime_error("Missing level sections");
@@ -78,8 +112,13 @@ LevelSet LevelSet::read(const std::string& directory) {
         auto& section = ini.sections["Set.Levels." + std::to_string(i)];
         LevelInfo level;
         level.id = number(section, "LEVEL_ID");
-        if (section.count("LEVEL_TRACK"))
-            level.track = number(section, "LEVEL_TRACK");
+        if (section.count("LEVEL_TRACK")) {
+            const auto& ref = section.at("LEVEL_TRACK");
+            const std::string prefix = "default:";
+            level.track = ref.compare(0, prefix.size(), prefix) == 0
+                ? defaultBase + int(parse_number(ref.substr(prefix.size()), "LEVEL_TRACK"))
+                : int(parse_number(ref, "LEVEL_TRACK"));
+        }
         level.name = required(section, "LEVEL_NAME");
         level.description = section["LEVEL_DESCRIPTION"];
         level.hint = section["LEVEL_HINT"];

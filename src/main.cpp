@@ -97,11 +97,11 @@ struct Game {
     void start_music(const LevelSet& set, const LevelInfo& level) {
 #ifndef __EMSCRIPTEN__
         music.stop();
-        auto it = set.tracks.find(level.track);
-        if (it == set.tracks.end())
+        const auto* track = set.track(level.track);
+        if (!track)
             return;
         try {
-            music.play(audio::Bytebeat(it->second), it->second);
+            music.play(audio::Bytebeat(*track), *track);
         } catch (const std::invalid_argument& e) {
             TraceLog(LOG_WARNING, "Skipping track: %s", e.what());
         }

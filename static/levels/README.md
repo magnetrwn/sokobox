@@ -21,12 +21,20 @@ preview the expression, or edit `t` while stopped or paused to start at a
 specific sample. **Apply** keeps the tracks in the editor. Choose a track
 in **Settings → Music track** for each level, apply, then **Save** the set.
 
+Orange tracks come from `[Set.Tracks.#]` sections in `sokobox.ini`. They
+are read-only in the Sequencer. Pick one directly in Settings to use
+`LEVEL_TRACK=default:0` for default track 0, or duplicate it to embed an
+editable copy and its credits in the levelset. A reference needs the same
+default track on the receiving installation. Author and description are optional.
+
 Each optional `[Set.Tracks.#]` section defines one mono track. Use its number
 as `LEVEL_TRACK` in any level section. Omit that key for silence.
 
 ```ini
 [Set.Tracks.7]
 TRACK_NAME = Staircase
+TRACK_AUTHOR = Example composer
+TRACK_DESCRIPTION = Four rising notes
 TRACK_MODE = float
 TRACK_SAMPLE_RATE = 16000
 TRACK_VOLUME = 20
