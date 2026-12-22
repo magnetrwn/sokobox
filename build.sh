@@ -44,7 +44,7 @@ analyze() {
     cppcheck --project="$dir/compile_commands.json" \
         --cppcheck-build-dir="$dir/cache" --std=c++17 \
         --enable=warning,performance,portability --inline-suppr \
-        -isrc/extern --suppress='*:src/extern/*' --suppress='*:extern/*' \
+        -isrc/extern -iextern/quickjs --suppress='*:src/extern/*' --suppress='*:extern/*' \
         -j "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 }
 

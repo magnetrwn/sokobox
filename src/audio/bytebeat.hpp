@@ -1,6 +1,8 @@
 #pragma once
-#include "expression.hpp"
 #include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
 
 namespace audio {
 enum class Mode { Unsigned, Signed, Float };
@@ -15,17 +17,20 @@ struct Track {
 };
 
 class Bytebeat {
-    Expression expression;
+    struct Runtime;
+    std::unique_ptr<Runtime> runtime;
     Mode mode;
-    uint64_t cursor = 0;
+    uint64_t cursor;
 
   public:
-    explicit Bytebeat(const Track& track);
+    static constexpr size_t memoryLimit = 8 * 1024 * 1024;
+    static constexpr size_t blockSize = 2048;
+
+    explicit Bytebeat(const Track& track, uint64_t start = 0);
+    Bytebeat(Bytebeat&&) noexcept;
+    ~Bytebeat();
     void render(float* samples, size_t count);
-    void seek(uint64_t t) {
-        expression.reset();
-        cursor = t;
-    }
+    size_t memory_used() const;
     uint64_t position() const { return cursor; }
 };
 } // namespace audio

@@ -2,11 +2,29 @@
 #include "audio/audiomanager.hpp"
 #include "theme.hpp"
 #include <misc/cpp/imgui_stdlib.h>
+#include <cstdio>
 #include <stdexcept>
 
 namespace {
 namespace ui = ImGui;
 using theme::skin;
+constexpr ImU32 warning = IM_COL32(255, 119, 105, 255);
+
+void memory_meter(audio::AudioManager& music) {
+    constexpr auto limit = audio::Bytebeat::memoryLimit;
+    const auto used = music.memory_used();
+    const float fraction = float(used) / limit;
+    char label[64];
+    std::snprintf(label, sizeof(label), "%zu / %zu KiB", (used + 1023) / 1024, limit / 1024);
+    ui::TextUnformatted("Mem");
+    ui::SameLine();
+    const bool alert = fraction >= 0.85f || !music.error().empty();
+    ui::PushStyleColor(ImGuiCol_PlotHistogram, alert ? warning : skin.mint);
+    ui::ProgressBar(fraction, {ui::GetContentRegionAvail().x - 202, 16}, "");
+    ui::PopStyleColor();
+    ui::SameLine();
+    ui::TextColored(ImColor(alert ? warning : skin.cream), "%s", label);
+}
 
 void waveform(const audio::AudioManager& music, float height) {
     auto* draw = ui::GetWindowDrawList();
@@ -61,18 +79,20 @@ void Editor::track_controls(audio::Track& track) {
     ui::TextColored(ImColor(skin.mint), "Expression");
     ui::SameLine();
     ui::TextColored(ImColor(skin.muted), "  t = sample index    rate = Hz    PI = 3.14159...");
-    float remaining = std::max(248.f, ui::GetContentRegionAvail().y - 95);
+    float remaining = std::max(248.f, ui::GetContentRegionAvail().y - 126);
     changed |= ui::InputTextMultiline("##expression", &track.source, {-1, remaining * 0.55f},
                                       flags | ImGuiInputTextFlags_WordWrap);
     if (changed || refreshTrack) {
         refreshTrack = false;
         try {
-            audio::Bytebeat next(track);
+            audio::Bytebeat next(track, music->position());
             trackError.clear();
             if (music->active()) {
                 bool paused = !music->playing();
-                music->play(std::move(next), track, music->position());
+                music->play(std::move(next), track);
                 music->pause(paused);
+            } else {
+                music->stop();
             }
         } catch (const std::invalid_argument& e) {
             trackError = e.what();
@@ -80,10 +100,15 @@ void Editor::track_controls(audio::Track& track) {
     }
 
     waveform(*music, remaining * 0.45f);
+    memory_meter(*music);
     auto play = [&](uint64_t t) {
         seek = t;
-        if (!music->play(audio::Bytebeat(track), track, t))
-            status = "Audio device unavailable.";
+        try {
+            if (!music->play(audio::Bytebeat(track, t), track))
+                status = "Audio device unavailable.";
+        } catch (const std::invalid_argument& e) {
+            trackError = e.what();
+        }
     };
     ui::BeginDisabled(!trackError.empty() && !music->active());
     if (ui::Button(music->playing() ? "Pause" : "Play", {90, 34})) {
@@ -114,7 +139,8 @@ void Editor::track_controls(audio::Track& track) {
         if (ui::InputScalar("##seek", ImGuiDataType_U64, &seek) && music->active())
             music->stop();
     }
-    ui::TextColored(ImColor(skin.gold), "%s", trackError.c_str());
+    const auto& error = trackError.empty() ? music->error() : trackError;
+    ui::TextColored(ImColor(warning), "%s", error.c_str());
 }
 
 int Editor::first_track() const {

@@ -289,6 +289,8 @@ void Editor::save(const std::string& root) {
         for (char ch : track.source) {
             if (ch == '\n')
                 text += "\\n";
+            else if (ch == '\\')
+                text += "\\\\";
             else if (ch != '\r')
                 text += ch;
         }

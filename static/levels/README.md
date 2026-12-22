@@ -45,18 +45,26 @@ TRACK_EXPRESSION = notes=[0,3,7,10], n=notes[(t>>12)&3], sin(2*PI*220*pow(2,n/12
   once per sample. Volume is a percentage from 0 to 100.
 - `unsigned` and `signed` floor and wrap to eight bits. Their respective
   midpoints are 128 and 0. `float` clamps to the range −1 to 1.
-- Expressions support arithmetic, remainder, comparisons, `?:`, bitwise
-  operators including `>>>`, `**`, `PI`, `sin`, `cos`, `tan`, `asin`, `acos`,
-  `atan`, `atan2`, `abs`, `floor`, `min`, `max` and `pow`. Use plain ASCII note
-  strings such as `"ACDE".charCodeAt(t>>12&3)` without escape sequences.
-  Define variables and constant arrays with comma-separated
-  assignments before the final expression. The editor saves line breaks
-  as literal `\n` in the INI file.
-- Variables start at zero and persist between samples. Assignments such as
-  `l+=r+=0.01` update them. Each sample starts with a fresh `t`, so
-  `t/=rate` converts it to seconds for that sample. Only the selected branch
-  of `?:` runs. Seeking or recompiling clears variable history. Use Restart
-  for exact playback of tracks with feedback.
+- Desktop playback uses QuickJS-NG. Write a JavaScript expression that
+  returns a number or boolean. Functions, closures, typed arrays and
+  standard JavaScript methods are available. Math functions and constants
+  are also available without the `Math.` prefix. For example,
+  `t ? note(t) : (note = x => sin(2*PI*220*x/rate), 0)` creates a function
+  at sample zero and calls it on subsequent samples.
+- Globals persist between samples. Initialize them before reading them.
+  Each sample gets a fresh `t`. Seeking or recompiling starts a new runtime
+  and runs sample zero once before a nonzero starting point. Use Restart
+  for exact playback of tracks with feedback. The editor escapes line breaks
+  as `\n` and backslashes as `\\` in the INI file.
+- The **Mem** bar samples QuickJS allocations every 200 ms during preview.
+  The 8 MiB limit includes the runtime and sample buffer. A rejected
+  allocation can trigger an error even when current usage is low.
+  A track also has a 512 KiB stack limit, a 16 KiB source limit and a
+  cooperative 20 ms execution budget per block of up to 2048 samples.
+  A script error stops music and leaves the puzzle running.
+- Each track gets a separate in-process runtime without game bindings,
+  filesystem access, networking or a module loader. The runtime shares
+  the game's process. Only load levelsets from sources you trust.
 - Playback continues until the level changes or you leave play. Use
   `t % 32000` in place of `t` for a 32000-sample repeating phrase.
 

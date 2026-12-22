@@ -30,7 +30,7 @@ The web main menu replaces Exit with **Load/Save**. Choose **Replays** to import
 
 ## Building on Linux amd64
 
-Use CMake 3.22 or newer and a C++17 compiler. The following Ubuntu packages supply the desktop build tools. The bundled Windows Raylib archive requires a MinGW-w64 runtime that provides `stat64i32`. Local Windows packages were built with MinGW-w64 GCC 16.2 on Arch Linux.
+Use CMake 3.22 or newer with C11 and C++17 compilers. The following Ubuntu packages supply the desktop build tools. The bundled Windows Raylib archive requires a MinGW-w64 runtime that provides `stat64i32`. Local Windows packages were built with MinGW-w64 GCC 16.2 on Arch Linux.
 
 ```sh
 sudo apt-get install build-essential cmake cppcheck ninja-build rsync zip unzip libx11-dev g++-mingw-w64-x86-64
@@ -50,6 +50,11 @@ Only `debug` and `all` require Cppcheck. Both use a native Linux compilation dat
 Each target uses its own build directory. Packaging copies the defaults from `static/`, so local saves in `build/` stay private. Linux binaries depend on the build host's glibc and C++ runtime versions. Build on the oldest distribution you intend to support.
 
 Run `./tests/check_dist.sh` after building all three archives. Run `./tests/run_push_test.sh` with a display, or use `xvfb-run -a ./tests/run_push_test.sh` with Xvfb, xauth and Mesa installed.
+
+Desktop builds compile the bundled [QuickJS-NG engine](extern/quickjs/README.md)
+for [Sequencer tracks](static/levels/README.md#desktop-music). To run the
+audio tests without an audio device, configure a native build and run
+`cmake --build build --target bytebeat_test && ./build/bytebeat_test`.
 
 ### Web build and GitHub Pages
 

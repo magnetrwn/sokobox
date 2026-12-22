@@ -12,7 +12,10 @@ class AudioManager {
     int rate = 0, phase = 0;
     float sample = 0;
     uint64_t start = 0;
-    std::array<float, 2048> buffer{};
+    std::array<float, Bytebeat::blockSize> buffer{}, source{};
+    std::string failure;
+    size_t used = 0;
+    double nextMeasurement = 0;
     void fill();
 
   public:
@@ -20,7 +23,9 @@ class AudioManager {
     AudioManager(const AudioManager&) = delete;
     AudioManager& operator=(const AudioManager&) = delete;
     ~AudioManager();
-    bool play(Bytebeat beat, const Track& track, uint64_t t = 0);
+    bool play(Bytebeat beat, const Track& track);
+    size_t memory_used();
+    const std::string& error() const { return failure; }
     void update();
     void stop();
     void pause(bool value);

@@ -629,7 +629,7 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     editor.paint(1, 1, 55);
     editor.paint(2, 1, 37);
     editor.paint(3, 1, 42);
-    editor.set.tracks[7].source = "a=t>>4,\na==1 ? t : a";
+    editor.set.tracks[7].source = "a=t>>4,\na==1 ? '\\n'.charCodeAt(0) : a";
     editor.set.tracks[7].author = "Composer";
     editor.set.tracks[7].description = "Test melody";
     editor.set.levels[0].track = LevelSet::defaultBase;

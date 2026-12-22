@@ -36,9 +36,14 @@ LevelSet::Tracks read_tracks(const inipp::Ini<char>& ini, int base) {
             track.author = fields.at("TRACK_AUTHOR");
         if (fields.count("TRACK_DESCRIPTION"))
             track.description = fields.at("TRACK_DESCRIPTION");
-        track.source = required(fields, "TRACK_EXPRESSION");
-        for (size_t i = 0; (i = track.source.find("\\n", i)) != std::string::npos; ++i)
-            track.source.replace(i, 2, "\n");
+        const auto text = required(fields, "TRACK_EXPRESSION");
+        track.source.clear();
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '\\' && (text[i + 1] == 'n' || text[i + 1] == '\\'))
+                track.source += text[++i] == 'n' ? '\n' : '\\';
+            else
+                track.source += text[i];
+        }
         auto mode = required(fields, "TRACK_MODE");
         if (mode == "signed")
             track.mode = audio::Mode::Signed;
