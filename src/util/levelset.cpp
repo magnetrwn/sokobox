@@ -21,6 +21,15 @@ usize number(const Section& fields, const std::string& key) {
     return parse_number(required(fields, key), key);
 }
 
+int track_id(const std::string& ref) {
+    if (ref == "none")
+        return -1;
+    const std::string prefix = "default:";
+    if (ref.compare(0, prefix.size(), prefix) == 0)
+        return LevelSet::defaultBase + int(parse_number(ref.substr(prefix.size()), "music track"));
+    return int(parse_number(ref, "music track"));
+}
+
 LevelSet::Tracks read_tracks(const inipp::Ini<char>& ini, int base) {
     LevelSet::Tracks tracks;
     for (const auto& [key, fields] : ini.sections) {
@@ -75,10 +84,41 @@ const LevelSet::Tracks& LevelSet::default_tracks() {
     return defaults;
 }
 
-const audio::Track* LevelSet::track(int id) const {
-    const auto& bank = id >= defaultBase ? default_tracks() : tracks;
+std::string LevelSet::track_reference(int id) {
+    if (id < 0)
+        return "none";
+    return id >= defaultBase ? "default:" + std::to_string(id - defaultBase) : std::to_string(id);
+}
+
+int LevelSet::global_track() {
+    try {
+        const int id = track_id(util::cfg_string("Settings.Audio", "MUSIC_TRACK", "default:6"));
+        return default_track(id) ? id : -1;
+    } catch (const std::runtime_error& e) {
+        TraceLog(LOG_WARNING, "Ignoring music setting: %s", e.what());
+        return -1;
+    }
+}
+
+const audio::Track* LevelSet::default_track(int id) {
+    const auto& bank = default_tracks();
     auto it = bank.find(id);
     return it == bank.end() ? nullptr : &it->second;
+}
+
+const audio::Track* LevelSet::track(int id) const {
+    if (id >= defaultBase)
+        return default_track(id);
+    auto it = tracks.find(id);
+    return it == tracks.end() ? nullptr : &it->second;
+}
+
+const audio::Track* LevelSet::music_for(const LevelInfo& level, int global) const {
+    if (auto* selected = track(level.track))
+        return selected;
+    if (auto* selected = track(music))
+        return selected;
+    return default_track(global);
 }
 
 std::string LevelSet::display_name() const {
@@ -110,6 +150,8 @@ LevelSet LevelSet::read(const std::string& directory) {
     set.author = header["LEVELSET_AUTHOR"];
     set.description = header["LEVELSET_DESCRIPTION"];
     set.tracks = read_tracks(ini, 0);
+    if (header.count("LEVELSET_TRACK"))
+        set.music = track_id(header.at("LEVELSET_TRACK"));
     const usize count = number(header, "LEVELSET_COUNT");
     if (!count || count + 1 > ini.sections.size())
         throw std::runtime_error("Missing level sections");
@@ -117,13 +159,8 @@ LevelSet LevelSet::read(const std::string& directory) {
         auto& section = ini.sections["Set.Levels." + std::to_string(i)];
         LevelInfo level;
         level.id = number(section, "LEVEL_ID");
-        if (section.count("LEVEL_TRACK")) {
-            const auto& ref = section.at("LEVEL_TRACK");
-            const std::string prefix = "default:";
-            level.track = ref.compare(0, prefix.size(), prefix) == 0
-                ? defaultBase + int(parse_number(ref.substr(prefix.size()), "LEVEL_TRACK"))
-                : int(parse_number(ref, "LEVEL_TRACK"));
-        }
+        if (section.count("LEVEL_TRACK"))
+            level.track = track_id(section.at("LEVEL_TRACK"));
         level.name = required(section, "LEVEL_NAME");
         level.description = section["LEVEL_DESCRIPTION"];
         level.hint = section["LEVEL_HINT"];

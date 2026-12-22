@@ -5,10 +5,10 @@
 #include <optional>
 
 namespace audio {
-class AudioManager {
+class TrackPlayer {
     AudioStream stream{};
     std::optional<Bytebeat> synth;
-    bool initialized = false, paused = false;
+    bool paused = false;
     int rate = 0, phase = 0;
     float sample = 0;
     uint64_t start = 0;
@@ -19,10 +19,10 @@ class AudioManager {
     void fill();
 
   public:
-    AudioManager() = default;
-    AudioManager(const AudioManager&) = delete;
-    AudioManager& operator=(const AudioManager&) = delete;
-    ~AudioManager();
+    TrackPlayer() = default;
+    TrackPlayer(const TrackPlayer&) = delete;
+    TrackPlayer& operator=(const TrackPlayer&) = delete;
+    ~TrackPlayer();
     bool play(Bytebeat beat, const Track& track);
     size_t memory_used();
     const std::string& error() const { return failure; }
@@ -34,5 +34,23 @@ class AudioManager {
     bool playing() const { return active() && !paused; }
     uint64_t position() const { return start; }
     const auto& waveform() const { return buffer; }
+};
+
+// The preview has its own stream so it never rewinds the background synth.
+class AudioManager {
+    struct Device {
+        Device();
+        ~Device();
+    } device;
+    TrackPlayer background;
+    std::optional<Track> current;
+    std::optional<int> menuSelection;
+    void select(const Track* track);
+
+  public:
+    TrackPlayer preview;
+    void menu(int global);
+    void level(const Track* track);
+    void update(bool suspendBackground);
 };
 } // namespace audio

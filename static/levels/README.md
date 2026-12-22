@@ -16,6 +16,21 @@ A levelset descriptor is structured as follows:
 
 ## Desktop music
 
+**Options → Background music** selects a shared song for menus and the editor.
+The default is Square Melody Thingy (`MUSIC_TRACK=default:6` in
+`[Settings.Audio]` in `sokobox.ini`). The Sequencer pauses this music until
+you leave it. Only manual preview plays inside the Sequencer.
+
+For gameplay, editor tests and replays, the first available choice wins.
+
+1. **Level music** sets `LEVEL_TRACK` in the level section.
+2. **Levelset music** sets `LEVELSET_TRACK` in `[Set.Overview]`.
+3. **Background music** supplies the global fallback.
+
+**No track** passes the choice to the next setting. When all choices are
+empty, the current song keeps playing. Choosing the same song across scenes
+preserves the playback position.
+
 Open **Sequencer** in the editor and choose **New track**. Press **Play** to
 preview the expression, or edit `t` while stopped or paused to start at a
 specific sample. **Apply** keeps the tracks in the editor. Choose a track
@@ -28,7 +43,7 @@ editable copy and its credits in the levelset. A reference needs the same
 default track on the receiving installation. Author and description are optional.
 
 Each optional `[Set.Tracks.#]` section defines one mono track. Use its number
-as `LEVEL_TRACK` in any level section. Omit that key for silence.
+as `LEVEL_TRACK` or `LEVELSET_TRACK`. Omit either key to inherit music.
 
 ```ini
 [Set.Tracks.7]
@@ -65,8 +80,7 @@ TRACK_EXPRESSION = notes=[0,3,7,10], n=notes[(t>>12)&3], sin(2*PI*220*pow(2,n/12
 - Each track gets a separate in-process runtime without game bindings,
   filesystem access, networking or a module loader. The runtime shares
   the game's process. Only load levelsets from sources you trust.
-- Playback continues until the level changes or you leave play. Use
-  `t % 32000` in place of `t` for a 32000-sample repeating phrase.
+- Use `t % 32000` in place of `t` for a 32000-sample repeating phrase.
 
 ## Level goals
 

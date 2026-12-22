@@ -20,6 +20,7 @@ class GameUI {
     explicit GameUI(const IsometricView& iso, Editor& editor);
     ~GameUI();
     Screen screen = Screen::Main;
+    int globalTrack = -1;
     MovementLayout layout = MovementLayout::WASD;
     ReplayLibrary replays;
     usize replayIndex = 0;

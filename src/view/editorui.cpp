@@ -2,6 +2,7 @@
 #include "zoom.hpp"
 #include "uisprite.hpp"
 #include "editor.hpp"
+#include "trackpicker.hpp"
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 
@@ -315,6 +316,9 @@ void Editor::settings() {
     field("Levelset name", draft.name);
     field("Author", draft.author);
     field("Set description", draft.description);
+#ifndef __EMSCRIPTEN__
+    music_ui::picker("Levelset music", draft.music, &draft);
+#endif
     ui::TextColored(ImColor(skin.mint), "Level goal");
     if (ui::RadioButton("Boxes", !l.gem_goal()))
         l.type = "box";
@@ -344,26 +348,7 @@ void Editor::settings() {
     ui::InputInt("##timeout", &timeout, 5, 60);
     ui::Checkbox("Enabled in New Game", &l.valid);
 #ifndef __EMSCRIPTEN__
-    ui::TextUnformatted("Music track");
-    ui::SetNextItemWidth(-1);
-    const auto* selected = draft.track(l.track);
-    if (ui::BeginCombo("##track", selected ? selected->name.c_str() : "None")) {
-        if (ui::Selectable("None", l.track < 0))
-            l.track = -1;
-        auto list = [&](const LevelSet::Tracks& tracks) {
-            for (const auto& [id, track] : tracks) {
-                ui::PushID(id);
-                if (ui::Selectable(track.name.c_str(), l.track == id))
-                    l.track = id;
-                ui::PopID();
-            }
-        };
-        ui::PushStyleColor(ImGuiCol_Text, defaultTrackColor);
-        list(LevelSet::default_tracks());
-        ui::PopStyleColor();
-        list(draft.tracks);
-        ui::EndCombo();
-    }
+    music_ui::picker("Level music", l.track, &draft);
 #endif
     ui::EndChild();
     label(left, y + 449, status, skin.gold);
@@ -461,7 +446,9 @@ Editor::Action Editor::draw() {
     left -= 144;
     if (music && button("Sequencer", w - 542, 13, 134)) {
         draft = set;
-        selectedTrack = draft.track(level().track) ? level().track : first_track();
+        selectedTrack = draft.track(level().track) ? level().track : draft.music;
+        if (!draft.track(selectedTrack))
+            selectedTrack = first_track();
         refreshTrack = true;
         trackError.clear();
         seek = 0;

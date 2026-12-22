@@ -632,6 +632,7 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     editor.set.tracks[7].source = "a=t>>4,\na==1 ? '\\n'.charCodeAt(0) : a";
     editor.set.tracks[7].author = "Composer";
     editor.set.tracks[7].description = "Test melody";
+    editor.set.music = 7;
     editor.set.levels[0].track = LevelSet::defaultBase;
     editor.level().track = 7;
     editor.save(root);
@@ -642,8 +643,16 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     check(set.tracks.at(7).source == editor.set.tracks.at(7).source && set.levels[1].track == 7 &&
               set.levels[0].track == LevelSet::defaultBase && set.tracks.size() == 1 &&
               set.track(7)->author == "Composer" && set.track(7)->description == "Test melody" &&
-              set.track(LevelSet::defaultBase) && set.track(LevelSet::defaultBase)->author == "SthephanShi",
+              set.music == 7 && set.track(LevelSet::defaultBase),
           "Editor lost music");
+    const int global = LevelSet::defaultBase + 1;
+    auto selection = set.levels[0];
+    check(set.music_for(selection, global) == set.track(LevelSet::defaultBase), "Level music lost priority");
+    selection.track = -1;
+    check(set.music_for(selection, global) == set.track(7), "Levelset music missing");
+    LevelSet empty;
+    check(empty.music_for(selection, global) == LevelSet::default_track(global) &&
+              empty.music_for(selection, -1) == nullptr, "Global music fallback failed");
     check(set.name == "Workshop" && set.author == "Player" && set.levels.size() == 2 &&
               set.levels[0].timeout == 75 && set.levels[0].hint == "Move east." && set.levels[1].x == 1 &&
               set.levels[1].height == 4,

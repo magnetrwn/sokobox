@@ -1,26 +1,19 @@
 #include "audiomanager.hpp"
+#include "levelset.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
 
 namespace audio {
-AudioManager::~AudioManager() {
+TrackPlayer::~TrackPlayer() {
     stop();
     if (IsAudioStreamValid(stream))
         UnloadAudioStream(stream);
-    if (initialized && IsAudioDeviceReady())
-        CloseAudioDevice();
 }
 
-bool AudioManager::play(Bytebeat beat, const Track& track) {
-    if (!initialized) {
-        initialized = true;
-        InitAudioDevice();
-        if (IsAudioDeviceReady()) {
-            SetAudioStreamBufferSizeDefault(int(buffer.size()));
-            stream = LoadAudioStream(maxRate, 32, 1);
-        }
-    }
+bool TrackPlayer::play(Bytebeat beat, const Track& track) {
+    if (!IsAudioStreamValid(stream) && IsAudioDeviceReady())
+        stream = LoadAudioStream(maxRate, 32, 1);
     if (!IsAudioStreamValid(stream))
         return false;
     stop();
@@ -35,7 +28,7 @@ bool AudioManager::play(Bytebeat beat, const Track& track) {
     return true;
 }
 
-void AudioManager::fill() {
+void TrackPlayer::fill() {
     // Hold each source sample until the next track tick. A fixed output rate
     // keeps buffer latency independent of the selected Bytebeat rate.
     start = synth->position();
@@ -58,7 +51,7 @@ void AudioManager::fill() {
     UpdateAudioStream(stream, buffer.data(), int(buffer.size()));
 }
 
-void AudioManager::update() {
+void TrackPlayer::update() {
     // Raylib streams are double buffered. Bound the work even after a stall.
     try {
         for (int i = 0; i < 2 && playing() && IsAudioStreamProcessed(stream); ++i)
@@ -73,7 +66,7 @@ void AudioManager::update() {
     }
 }
 
-size_t AudioManager::memory_used() {
+size_t TrackPlayer::memory_used() {
     // Computing usage walks the heap. Only sample it while the meter is visible.
     if (active() && GetTime() >= nextMeasurement) {
         used = synth->memory_used();
@@ -82,7 +75,7 @@ size_t AudioManager::memory_used() {
     return used;
 }
 
-void AudioManager::stop() {
+void TrackPlayer::stop() {
     if (active())
         StopAudioStream(stream);
     synth.reset();
@@ -92,7 +85,7 @@ void AudioManager::stop() {
     start = 0;
 }
 
-void AudioManager::pause(bool value) {
+void TrackPlayer::pause(bool value) {
     if (!active() || value == paused)
         return;
     paused = value;
@@ -102,8 +95,55 @@ void AudioManager::pause(bool value) {
         ResumeAudioStream(stream);
 }
 
-void AudioManager::volume(int percent) {
+void TrackPlayer::volume(int percent) {
     if (active())
         SetAudioStreamVolume(stream, std::clamp(percent, 0, 100) / 100.f);
+}
+
+AudioManager::Device::Device() {
+    InitAudioDevice();
+    if (IsAudioDeviceReady())
+        SetAudioStreamBufferSizeDefault(int(Bytebeat::blockSize));
+}
+
+AudioManager::Device::~Device() {
+    if (IsAudioDeviceReady())
+        CloseAudioDevice();
+}
+
+void AudioManager::select(const Track* track) {
+    if (!track || !IsAudioDeviceReady())
+        return;
+    // The library may be rescanned between scenes. Compare the sound itself,
+    // since IDs are local to each set and pointers may have expired.
+    if (background.active() && current && current->source == track->source &&
+        current->mode == track->mode && current->rate == track->rate) {
+        background.volume(track->volume);
+        return;
+    }
+    try {
+        if (background.play(Bytebeat(*track), *track))
+            current = *track;
+    } catch (const std::invalid_argument& e) {
+        TraceLog(LOG_WARNING, "Skipping track: %s", e.what());
+    }
+}
+
+void AudioManager::menu(int global) {
+    if (menuSelection != global) {
+        menuSelection = global;
+        select(LevelSet::default_track(global));
+    }
+}
+
+void AudioManager::level(const Track* track) {
+    menuSelection.reset();
+    select(track);
+}
+
+void AudioManager::update(bool suspendBackground) {
+    background.pause(suspendBackground);
+    background.update();
+    preview.update();
 }
 } // namespace audio

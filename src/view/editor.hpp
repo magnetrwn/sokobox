@@ -2,7 +2,7 @@
 #include "puzzle.hpp"
 #include <memory>
 
-namespace audio { class AudioManager; }
+namespace audio { class TrackPlayer; }
 
 // Palette IDs after the player start refer to the animated item atlas.
 constexpr int first_gem_brush = 56;
@@ -21,7 +21,7 @@ class Editor {
         usize w{}, h{}, x{}, y{};
         std::vector<WorldElement> cells;
     };
-    audio::AudioManager* music;
+    audio::TrackPlayer* music;
     IsometricView& iso;
     MergedTexture& merged;
     std::vector<std::unique_ptr<World>> boards;
@@ -47,7 +47,6 @@ class Editor {
     void palette();
     void preview();
     void settings();
-    static constexpr unsigned defaultTrackColor = 0xff65b5ff;
     int first_track() const;
     void sequencer();
     void track_controls(audio::Track& track);
@@ -63,7 +62,8 @@ class Editor {
 
   public:
     LevelSet set;
-    Editor(IsometricView& iso, MergedTexture& merged, audio::AudioManager* audio = nullptr);
+    Editor(IsometricView& iso, MergedTexture& merged, audio::TrackPlayer* audio = nullptr);
+    bool in_sequencer() const { return page == Page::Sequencer; }
     LevelInfo& level() { return set.levels[current]; }
     World& board() { return *boards[current]; }
     void add_level(usize width, usize height);

@@ -1,4 +1,5 @@
 #include "editor.hpp"
+#include "trackpicker.hpp"
 #include "audio/audiomanager.hpp"
 #include "theme.hpp"
 #include <misc/cpp/imgui_stdlib.h>
@@ -10,7 +11,7 @@ namespace ui = ImGui;
 using theme::skin;
 constexpr ImU32 warning = IM_COL32(255, 119, 105, 255);
 
-void memory_meter(audio::AudioManager& music) {
+void memory_meter(audio::TrackPlayer& music) {
     constexpr auto limit = audio::Bytebeat::memoryLimit;
     const auto used = music.memory_used();
     const float fraction = float(used) / limit;
@@ -26,7 +27,7 @@ void memory_meter(audio::AudioManager& music) {
     ui::TextColored(ImColor(alert ? warning : skin.cream), "%s", label);
 }
 
-void waveform(const audio::AudioManager& music, float height) {
+void waveform(const audio::TrackPlayer& music, float height) {
     auto* draw = ui::GetWindowDrawList();
     const auto origin = ui::GetCursorScreenPos();
     const float width = ui::GetContentRegionAvail().x;
@@ -166,7 +167,7 @@ void Editor::sequencer() {
     ui::SetCursorScreenPos({24, 20});
     ui::TextColored(ImColor(skin.gold), "Sequencer");
     ui::SameLine(side + 18);
-    ui::TextColored(ImColor(defaultTrackColor), "Orange tracks are read-only defaults. Duplicate to edit.");
+    ui::TextColored(ImColor(music_ui::defaultTrackColor), "Orange tracks are read-only defaults. Duplicate to edit.");
     ui::SetCursorScreenPos({24, 66});
     ui::BeginChild("tracks", {side - 36, size.y - 288});
     ui::TextColored(ImColor(skin.mint), "Tracks");
@@ -181,7 +182,7 @@ void Editor::sequencer() {
             ui::PopID();
         }
     };
-    ui::PushStyleColor(ImGuiCol_Text, defaultTrackColor);
+    ui::PushStyleColor(ImGuiCol_Text, music_ui::defaultTrackColor);
     list(LevelSet::default_tracks());
     ui::PopStyleColor();
     list(tracks);
@@ -209,6 +210,8 @@ void Editor::sequencer() {
         select_track(id);
     }
     if (remove) {
+        if (draft.music == selectedTrack)
+            draft.music = -1;
         for (auto& level : draft.levels)
             if (level.track == selectedTrack)
                 level.track = -1;

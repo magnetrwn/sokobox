@@ -20,9 +20,14 @@ struct LevelSet {
     std::vector<LevelInfo> levels;
     using Tracks = std::map<int, audio::Track>;
     Tracks tracks;
+    int music = -1;
     // Local IDs have at most nine digits. Reserve a separate range for sokobox.ini.
     static constexpr int defaultBase = 1000000000;
     static const Tracks& default_tracks();
+    static int global_track();
+    static std::string track_reference(int id);
+    static const audio::Track* default_track(int id);
+    const audio::Track* music_for(const LevelInfo& level, int global) const;
     const audio::Track* track(int id) const;
     // Web imports can return a newly composed name.
     // cppcheck-suppress returnByReference

@@ -1,5 +1,6 @@
 #include "theme.hpp"
 #include "gameui.hpp"
+#include "trackpicker.hpp"
 #include "build_label.hpp"
 #include <imgui.h>
 #include <backends/imgui_impl_opengl3.h>
@@ -363,6 +364,7 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     io.Fonts->AddFontDefaultVector(&font);
     const char* glsl = "#version 300 es";
 #else
+    globalTrack = LevelSet::global_track();
     const char* glsl = "#version 330";
 #endif
     if (!ImGui_ImplOpenGL3_Init(glsl))
@@ -442,9 +444,22 @@ Command GameUI::options() {
         huesChanged = false;
     }
     keymap(width() / 2 + 194, y, layout);
+#ifndef __EMSCRIPTEN__
+    rect(x - 178, y + 137, 356, 66, skin.panel);
+    ui::SetCursorScreenPos({x - 160, y + 146});
+    ui::BeginChild("music options", {320, 56});
+    if (music_ui::picker("Background music", globalTrack)) {
+        auto ref = LevelSet::track_reference(globalTrack);
+        saveFailed = !util::save_settings("Settings.Audio", {{"MUSIC_TRACK", ref}});
+    }
+    ui::EndChild();
+    const float backY = y + 214;
+#else
+    const float backY = y + 188;
+#endif
     if (saveFailed)
-        centered(x, y + 145, "Could not save settings to sokobox.ini", skin.gold, 15);
-    return button("Back", x - 160, y + 188, 320, 44, true) ? Command::Home : Command::None;
+        centered(x, backY + 48, "Could not save settings to sokobox.ini", skin.gold, 15);
+    return button("Back", x - 160, backY, 320, 44, true) ? Command::Home : Command::None;
 }
 
 Command GameUI::replay_rows() {

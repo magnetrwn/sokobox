@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <cstdio>
 
-Editor::Editor(IsometricView& view, MergedTexture& atlas, audio::AudioManager* audio)
+Editor::Editor(IsometricView& view, MergedTexture& atlas, audio::TrackPlayer* audio)
     : music(audio), iso(view), merged(atlas) {
     new_set();
 }
@@ -276,6 +276,8 @@ void Editor::save(const std::string& root) {
     header["LEVELSET_AUTHOR"] = set.author;
     header["LEVELSET_DESCRIPTION"] = set.description;
     header["LEVELSET_COUNT"] = std::to_string(boards.size());
+    if (set.music >= 0)
+        header["LEVELSET_TRACK"] = LevelSet::track_reference(set.music);
     for (const auto& [id, track] : set.tracks) {
         auto& section = ini.sections["Set.Tracks." + std::to_string(id)];
         section["TRACK_NAME"] = checked(track.name);
@@ -316,10 +318,8 @@ void Editor::save(const std::string& root) {
         std::string id = std::to_string(l.id);
         auto& section = ini.sections["Set.Levels." + id];
         section["LEVEL_ID"] = id;
-        if (l.track >= LevelSet::defaultBase)
-            section["LEVEL_TRACK"] = "default:" + std::to_string(l.track - LevelSet::defaultBase);
-        else if (l.track >= 0)
-            section["LEVEL_TRACK"] = std::to_string(l.track);
+        if (l.track >= 0)
+            section["LEVEL_TRACK"] = LevelSet::track_reference(l.track);
         section["LEVEL_NAME"] = checked(l.name);
         section["LEVEL_DESCRIPTION"] = l.description;
         section["LEVEL_HINT"] = l.hint;

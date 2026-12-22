@@ -68,7 +68,7 @@ struct Game {
     Editor editor{isometric, merged};
 #else
     audio::AudioManager music;
-    Editor editor{isometric, merged, &music};
+    Editor editor{isometric, merged, &music.preview};
 #endif
     CheckerFloor floor{theme::skin.darkFloor, theme::skin.lightFloor};
     GameUI ui{isometric, editor};
@@ -96,15 +96,7 @@ struct Game {
 
     void start_music(const LevelSet& set, const LevelInfo& level) {
 #ifndef __EMSCRIPTEN__
-        music.stop();
-        const auto* track = set.track(level.track);
-        if (!track)
-            return;
-        try {
-            music.play(audio::Bytebeat(*track), *track);
-        } catch (const std::invalid_argument& e) {
-            TraceLog(LOG_WARNING, "Skipping track: %s", e.what());
-        }
+        music.level(set.music_for(level, ui.globalTrack));
 #endif
     }
 
@@ -142,9 +134,9 @@ struct Game {
         ImGui::GetIO().DisplayFramebufferScale = {scale, scale};
 #endif
 #ifndef __EMSCRIPTEN__
-        if (ui.screen == Screen::Play)
-            music.pause(ui.paused);
-        music.update();
+        if (ui.screen != Screen::Play)
+            music.menu(ui.globalTrack);
+        music.update(ui.screen == Screen::Play ? ui.paused : editor.in_sequencer());
 #endif
         BeginDrawing();
         ClearBackground(theme::skin.background);
@@ -160,9 +152,6 @@ struct Game {
                     ui.error = e.what();
                     puzzle.reset();
                     ui.screen = Screen::Levels;
-#ifndef __EMSCRIPTEN__
-                    music.stop();
-#endif
                     EndDrawing();
                     return;
                 }
@@ -244,9 +233,6 @@ struct Game {
             ui.screen = Screen::Main;
             break;
         case Command::Edit:
-#ifndef __EMSCRIPTEN__
-            music.stop();
-#endif
             puzzle.reset();
             ui.testing = false;
             ui.screen = Screen::Edit;
@@ -304,10 +290,6 @@ struct Game {
         default:
             break;
         }
-#ifndef __EMSCRIPTEN__
-        if (ui.screen != Screen::Play && ui.screen != Screen::Edit)
-            music.stop();
-#endif
     }
 };
 
