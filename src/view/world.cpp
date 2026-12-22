@@ -184,7 +184,7 @@ usize World::begin_changes() {
     return change_start;
 }
 
-void World::set(usize x, usize y, WorldElement elem) {
+void World::set(usize x, usize y, const WorldElement& elem) {
     const usize index = y * w + x;
     if (change_start != USIZEMAX && !recorded[index]) {
         changes.push_back({index, world[index]});

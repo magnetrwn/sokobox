@@ -238,5 +238,9 @@ var Module = {
         showTransfers(false);
         dialog.showModal();
     },
-    onAbort() { byId('loading').hidden = false; byId('loading').textContent = 'Unable to start Sokobox. Check WebGL 2 support and reload.'; }
+    showError(message) {
+        byId('loading').textContent = message;
+        byId('loading').hidden = false;
+    },
+    onAbort() { Module.showError('Unable to start Sokobox. Check WebGL 2 support and reload.'); }
 };

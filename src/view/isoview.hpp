@@ -34,14 +34,10 @@ private:
     f32_2 carry{ 0.0f, 0.0f };
     bool have_last = false;
 
-public:
-    IsometricView(f32_2 viewport, f32_2 position = { 0.0f, 0.0f }) 
-        : viewport(viewport), 
-          position(position), 
-          camera(position) {
+    static Shader load_slide_shader() {
         // Slide the artwork behind its own stationary silhouette. The lower
         // edge follows the original pixel steps on both sides of the diamond.
-        slide_shader = LoadShaderFromMemory(nullptr,
+        return LoadShaderFromMemory(nullptr,
 #ifdef __EMSCRIPTEN__
             "#version 300 es\nprecision highp float;\n"
 #else
@@ -60,8 +56,12 @@ public:
                 finalColor.a *= texture(texture0, fragTexCoord).a;
             }
         )glsl");
-        slide_uniform = GetShaderLocation(slide_shader, "slide");
     }
+
+public:
+    IsometricView(f32_2 viewport, f32_2 position = { 0.0f, 0.0f })
+        : viewport(viewport), position(position), camera(position),
+          slide_shader(load_slide_shader()), slide_uniform(GetShaderLocation(slide_shader, "slide")) {}
 
     IsometricView(const IsometricView&) = delete;
     IsometricView& operator=(const IsometricView&) = delete;

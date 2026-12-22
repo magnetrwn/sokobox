@@ -7,7 +7,7 @@
 class RobotMovement {
     using Point = TargetField::Point;
     struct Body {
-        Point start, position;
+        Point start{}, position{};
         WorldElement sprite;
     };
     struct MoveIntent {

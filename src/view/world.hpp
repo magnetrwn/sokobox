@@ -21,8 +21,8 @@ using u8_8 = std::array<u8, 8>;
 
 // Each row of a_items is one eight-frame animation, stored by its first sprite.
 struct Pickup {
-    const char* name;
-    u8 row;
+    const char* name = "";
+    u8 row = 0;
     static constexpr u8 atlas = IsometricView::ANIMATED_ITEMS_ATLAS, frames = 8;
     constexpr u8 sprite() const { return row * frames; }
 };
@@ -307,7 +307,7 @@ private:
     // One contiguous log across moves. Only the first write to each cell
     // records its original stack, even if several effects touch it.
     struct CellChange {
-        usize index;
+        usize index = 0;
         WorldElement previous;
     };
     std::vector<CellChange> changes;
@@ -350,20 +350,20 @@ public:
     usize begin_changes();
     void end_changes();
     void undo_changes(usize start);
-    void set(usize x, usize y, WorldElement elem);
+    void set(usize x, usize y, const WorldElement& elem);
     void unset(usize x, usize y) { set(x, y, WorldElement()); }
 
     void toggle_batch_statics() { batch_statics_debug_ = !batch_statics_debug_; }
     bool batch_statics_debug() const { return batch_statics_debug_; }
 
-    void move_player(WorldTransition tran) {
+    void move_player(const WorldTransition& tran) {
         player_transition = tran;
         update_player_frame();
     }
     void set_player_running(bool running);
     bool is_player_moving() const { return !player_transition.empty(); }
     
-    void move_tile(WorldTransition tran) { tile_transitions.push_back(tran); }
+    void move_tile(const WorldTransition& tran) { tile_transitions.push_back(tran); }
     bool is_tile_moving() const { return tile_transitions.size() != 0; }
 
     bool is_oob(usize x, usize y) const { return x >= width() or y >= height(); }

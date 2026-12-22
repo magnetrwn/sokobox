@@ -5,8 +5,8 @@
 
 struct LevelInfo {
     std::string name, description, hint, type, path;
-    usize id, width, height, x, y, timeout;
-    bool valid;
+    usize id{}, width{}, height{}, x{}, y{}, timeout{};
+    bool valid = false;
     bool gem_goal() const { return type == "gem"; }
     bool supported() const { return type == "box" || gem_goal(); }
     bool playable() const { return valid && supported(); }
@@ -15,6 +15,8 @@ struct LevelInfo {
 struct LevelSet {
     std::string name, author, description;
     std::vector<LevelInfo> levels;
+    // Web imports can return a newly composed name.
+    // cppcheck-suppress returnByReference
     std::string display_name() const;
     static LevelSet read(const std::string& directory);
 };

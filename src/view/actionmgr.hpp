@@ -17,7 +17,7 @@ private:
 
     World& world;
     std::optional<RobotMovement> robots;
-    usize pl_x, pl_y;
+    usize pl_x = 0, pl_y = 0;
 
 public:
     MovementLayout layout = MovementLayout::WASD;

@@ -9,7 +9,10 @@
 #include "theme.hpp"
 #include "checkerfloor.hpp"
 #include "zoom.hpp"
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
+#include <stdexcept>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <imgui.h>
@@ -311,7 +314,14 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* import_levelset() {
 }
 #endif
 
-int main() {
+static void report_failure(const std::exception& error) {
+    std::fprintf(stderr, "Sokobox: %s\n", error.what());
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ Module.showError(UTF8ToString($0)); }, error.what());
+#endif
+}
+
+static void run_game() {
 #ifdef __EMSCRIPTEN__
     // IDBFS has finished restoring user files before main runs.
     if (!FileExists(SETTINGS_FILE))
@@ -329,7 +339,15 @@ int main() {
 #ifdef __EMSCRIPTEN__
     web_game();
     EM_ASM({ Module.ready(); });
-    emscripten_set_main_loop([] { web_game().frame(); }, 0, true);
+    // Browser frames run after the startup call has unwound.
+    emscripten_set_main_loop([] {
+        try {
+            web_game().frame();
+        } catch (const std::exception& error) {
+            emscripten_cancel_main_loop();
+            report_failure(error);
+        }
+    }, 0, true);
 #else
     SetTargetFPS(util::cfg_usize("Settings.Window", "WINDOW_FPS"));
     {
@@ -339,5 +357,16 @@ int main() {
     }
     CloseWindow();
 #endif
-    return 0;
+}
+
+int main() {
+    try {
+        run_game();
+    } catch (const std::exception& error) {
+        report_failure(error);
+        if (IsWindowReady())
+            CloseWindow();
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
 }

@@ -16,7 +16,7 @@ inline const Pickup* pickup_brush(int tile) {
 
 class Editor {
     struct Snapshot {
-        usize w, h, x, y;
+        usize w{}, h{}, x{}, y{};
         std::vector<WorldElement> cells;
     };
     IsometricView& iso;

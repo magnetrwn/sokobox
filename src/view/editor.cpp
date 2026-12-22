@@ -258,7 +258,7 @@ void Editor::open(const LevelSet& source) {
 }
 
 namespace {
-std::string checked(std::string value) {
+std::string checked(const std::string& value) {
     auto start = value.find_first_not_of(" \t");
     if (start == std::string::npos || value.find_first_of("\r\n") != std::string::npos)
         throw std::runtime_error("Enter a name for the set and each puzzle.");
