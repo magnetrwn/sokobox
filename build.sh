@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 usage() {
-    echo "Usage: $0 [linux|windows|web|all]" >&2
+    echo "Usage: $0 [debug|linux|windows|web|all]" >&2
     exit 2
 }
 (( $# <= 1 )) || usage
@@ -12,7 +12,7 @@ usage() {
 SOKOBOX_BUILD_TIMESTAMP=$(date +%s)
 export SOKOBOX_BUILD_TIMESTAMP
 
-build() {
+configure_build() {
     local target=$1 dir=$2
     local flags=() configure=(cmake)
     if [[ $target == windows ]]; then
@@ -28,6 +28,29 @@ build() {
         flags+=(-G Ninja)
     fi
     "${configure[@]}" -S . -B "$dir" -DTARGET_PLATFORM="$target" -DCMAKE_BUILD_TYPE=Release "${flags[@]}"
+}
+
+analyze() {
+    local dir=build/cppcheck
+    if ! command -v cppcheck >/dev/null; then
+        echo "Install cppcheck to run ./build.sh debug or ./build.sh all." >&2
+        exit 1
+    fi
+    # Use the native compilation database, including generated headers, without
+    # compiling the game or touching the local and release build directories.
+    configure_build linux "$dir"
+    cmake --build "$dir" --target build_label
+    mkdir -p "$dir/cache"
+    cppcheck --project="$dir/compile_commands.json" \
+        --cppcheck-build-dir="$dir/cache" --std=c++17 \
+        --enable=warning,performance,portability --inline-suppr \
+        -isrc/extern --suppress='*:src/extern/*' --suppress='*:extern/*' \
+        -j "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+}
+
+build() {
+    local target=$1 dir=$2
+    configure_build "$target" "$dir"
     cmake --build "$dir" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
     if [[ $target == linux || ! -e compile_commands.json ]]; then
         cp "$dir/compile_commands.json" .
@@ -74,7 +97,8 @@ case ${1-run} in
         fi
         exec ./build/sokobox
         ;;
+    debug) analyze ;;
     linux|windows|web) package "$1" ;;
-    all) package linux; package windows; package web ;;
+    all) analyze; package linux; package windows; package web ;;
     *) usage ;;
 esac

@@ -33,16 +33,19 @@ The web main menu replaces Exit with **Load/Save**. Choose **Replays** to import
 Use CMake 3.22 or newer and a C++17 compiler. The following Ubuntu packages supply the desktop build tools. The bundled Windows Raylib archive requires a MinGW-w64 runtime that provides `stat64i32`. Local Windows packages were built with MinGW-w64 GCC 16.2 on Arch Linux.
 
 ```sh
-sudo apt-get install build-essential cmake ninja-build rsync zip unzip libx11-dev g++-mingw-w64-x86-64
+sudo apt-get install build-essential cmake cppcheck ninja-build rsync zip unzip libx11-dev g++-mingw-w64-x86-64
 ```
 
 | Command | Result |
 | --- | --- |
 | `./build.sh` | Build and launch locally with settings and saves in `build/` |
+| `./build.sh debug` | Run Cppcheck on the game sources without compiling or launching the game |
 | `./build.sh linux` | Create `dist/sokobox-amd64-linux.zip` |
 | `./build.sh windows` | Cross-compile with MinGW-w64 and create `dist/sokobox-amd64-windows.zip` |
 | `./build.sh web` | Compile WebAssembly and create `dist/sokobox-web.zip` |
-| `./build.sh all` | Create all three archives |
+| `./build.sh all` | Run Cppcheck once, then create all three archives |
+
+Only `debug` and `all` require Cppcheck. Both use a native Linux compilation database and cache analysis in `build/cppcheck/`. The checks cover warnings, performance and portability in project code. Diagnostics from bundled dependencies are excluded. Findings are advisory. A missing Cppcheck executable or a failed invocation stops the command.
 
 Each target uses its own build directory. Packaging copies the defaults from `static/`, so local saves in `build/` stay private. Linux binaries depend on the build host's glibc and C++ runtime versions. Build on the oldest distribution you intend to support.
 
