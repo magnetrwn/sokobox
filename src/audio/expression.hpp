@@ -12,7 +12,7 @@ class Expression {
         Equal, Unequal, Less, Greater, LessEqual, GreaterEqual
     };
     struct Instruction {
-        Op op;
+        Op op{};
         int a{}, b{}, c{};
     };
     struct Parser;

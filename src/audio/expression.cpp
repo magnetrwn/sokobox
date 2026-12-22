@@ -105,7 +105,7 @@ struct Expression::Parser {
         if (depth > 64) error("too deeply nested");
         int left = primary(depth + 1);
         // Longest tokens first, using JavaScript operator precedence.
-        static constexpr struct { std::string_view text; int precedence; Op op; } ops[] = {
+        static constexpr struct { std::string_view text; int precedence{}; Op op{}; } ops[] = {
             {">>>", 7, Op::UnsignedRight}, {">>", 7, Op::Right}, {"<<", 7, Op::Left},
             {"<=", 6, Op::LessEqual}, {">=", 6, Op::GreaterEqual}, {"<", 6, Op::Less},
             {">", 6, Op::Greater}, {"==", 5, Op::Equal}, {"!=", 5, Op::Unequal},

@@ -14,6 +14,37 @@ A levelset descriptor is structured as follows:
 + `[Set.Overview]`, an overview section containing settings shared by all levels 
 + `[Set.Levels.#]`, a section for each level settings, where `#` matches the `LEVEL_ID` integer
 
+## Desktop music
+
+Open **Sequencer** in the editor and choose **New track**. Press **Play** to
+preview the expression, or edit `t` while stopped or paused to start at a
+specific sample. **Apply** keeps the tracks in the editor. Choose a track
+in **Settings → Music track** for each level, apply, then **Save** the set.
+
+Each optional `[Set.Tracks.#]` section defines one mono track. Use its number
+as `LEVEL_TRACK` in any level section. Omit that key for silence.
+
+```ini
+[Set.Tracks.7]
+TRACK_NAME = Staircase
+TRACK_MODE = float
+TRACK_SAMPLE_RATE = 16000
+TRACK_VOLUME = 20
+TRACK_EXPRESSION = notes=[0,3,7,10], n=notes[(t>>12)&3], sin(2*PI*220*pow(2,n/12)*t/rate)
+```
+
+- `rate` is the sample rate in Hz (1–48000). `t` starts at zero and advances
+  once per sample. Volume is a percentage from 0 to 100.
+- `unsigned` and `signed` floor and wrap to eight bits. Their respective
+  midpoints are 128 and 0. `float` clamps to the range −1 to 1.
+- Expressions support arithmetic, remainder, comparisons, `?:`, bitwise
+  operators including `>>>`, `PI`, `sin`, `cos`, `abs`, `floor`, `min`, `max`
+  and `pow`. Define local values and constant arrays with comma-separated
+  assignments before the final expression. The editor saves line breaks
+  as literal `\n` in the INI file.
+- Playback continues until the level changes or you leave play. Use
+  `t % 32000` in place of `t` for a 32000-sample repeating phrase.
+
 ## Level goals
 
 Each level has its own `LEVEL_COMPLETE_TYPE`. Choose **Boxes** or **Gems** in

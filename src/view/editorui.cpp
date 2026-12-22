@@ -343,6 +343,22 @@ void Editor::settings() {
     ui::SetNextItemWidth(-1);
     ui::InputInt("##timeout", &timeout, 5, 60);
     ui::Checkbox("Enabled in New Game", &l.valid);
+#ifndef __EMSCRIPTEN__
+    ui::TextUnformatted("Music track");
+    ui::SetNextItemWidth(-1);
+    auto& tracks = draft.tracks;
+    if (ui::BeginCombo("##track", tracks.count(l.track) ? tracks.at(l.track).name.c_str() : "None")) {
+        if (ui::Selectable("None", l.track < 0))
+            l.track = -1;
+        for (const auto& [id, track] : tracks) {
+            ui::PushID(id);
+            if (ui::Selectable(track.name.c_str(), l.track == id))
+                l.track = id;
+            ui::PopID();
+        }
+        ui::EndCombo();
+    }
+#endif
     ui::EndChild();
     label(left, y + 449, status, skin.gold);
     if (button("Cancel", left, y + 486, 120) || IsKeyPressed(KEY_ESCAPE)) {
@@ -400,6 +416,12 @@ void Editor::picker() {
 Editor::Action Editor::draw() {
     float w = ui::GetIO().DisplaySize.x, h = ui::GetIO().DisplaySize.y;
     box(0, 0, w, h, skin.navy);
+#ifndef __EMSCRIPTEN__
+    if (page == Page::Sequencer) {
+        sequencer();
+        return Action::None;
+    }
+#endif
     if (page == Page::Settings) {
         settings();
         return Action::None;
@@ -428,14 +450,29 @@ Editor::Action Editor::draw() {
         return Action::None;
     }
     auto& io = ui::GetIO();
-    label(16, 21, "Level editor", skin.gold);
-    if (button("New set", w - 596, 13, 98)) {
+    float left = w - 596;
+#ifndef __EMSCRIPTEN__
+    left -= 144;
+    if (music && button("Sequencer", w - 542, 13, 134)) {
+        draft = set;
+        selectedTrack = draft.tracks.count(level().track) ? level().track :
+                        draft.tracks.empty() ? -1 : draft.tracks.begin()->first;
+        refreshTrack = true;
+        trackError.clear();
+        seek = 0;
+        page = Page::Sequencer;
+        status.clear();
+    }
+#endif
+    if (left > 160)
+        label(16, 21, "Level editor", skin.gold);
+    if (button("New set", left, 13, 98)) {
         if (dirty)
             page = Page::Confirm;
         else
             new_set();
     }
-    if (button("Open", w - 488, 13, 80)) {
+    if (button("Open", left + 108, 13, 80)) {
         library.scan(LevelLibrary::root());
         page = Page::Open;
         status.clear();

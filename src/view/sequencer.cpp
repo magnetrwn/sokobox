@@ -1,0 +1,203 @@
+#include "editor.hpp"
+#include "audio/audiomanager.hpp"
+#include "theme.hpp"
+#include <misc/cpp/imgui_stdlib.h>
+#include <stdexcept>
+
+namespace {
+namespace ui = ImGui;
+using theme::skin;
+
+void waveform(const audio::AudioManager& music, float height) {
+    auto* draw = ui::GetWindowDrawList();
+    const auto origin = ui::GetCursorScreenPos();
+    const float width = ui::GetContentRegionAvail().x;
+    const float middle = origin.y + height / 2;
+    draw->AddRectFilled(origin, {origin.x + width, origin.y + height}, skin.ink);
+    draw->AddLine({origin.x, middle}, {origin.x + width, middle}, skin.line);
+    if (music.active()) {
+        const auto& samples = music.waveform();
+        for (size_t i = 0; i < samples.size(); ++i)
+            draw->PathLineTo({origin.x + i * (width - 1) / (samples.size() - 1),
+                              middle - samples[i] * (height / 2 - 5)});
+        draw->PathStroke(skin.gold, 1.5f);
+    }
+    ui::Dummy({width, height});
+}
+} // namespace
+
+void Editor::track_controls(audio::Track& track) {
+    ui::TextColored(ImColor(skin.mint), "Track name");
+    ui::SetNextItemWidth(-1);
+    ui::InputText("##name", &track.name);
+
+    const float width = ui::GetContentRegionAvail().x;
+    ui::SetNextItemWidth(width * 0.26f);
+    int mode = int(track.mode);
+    bool changed = ui::Combo("##mode", &mode, "Unsigned\0Signed\0Float\0");
+    track.mode = audio::Mode(mode);
+    ui::SameLine();
+    ui::SetNextItemWidth(width * 0.28f);
+    changed |= ui::InputInt("Hz", &track.rate, 1000, 8000);
+    track.rate = std::clamp(track.rate, 1, audio::maxRate);
+    ui::SameLine();
+    ui::SetNextItemWidth(-1);
+    if (ui::SliderInt("##volume", &track.volume, 0, 100, "Volume %d%%", ImGuiSliderFlags_AlwaysClamp))
+        music->volume(track.volume);
+
+    ui::Dummy({0, 4});
+    ui::TextColored(ImColor(skin.mint), "Expression");
+    ui::SameLine();
+    ui::TextColored(ImColor(skin.muted), "  t = sample index    rate = Hz    PI = 3.14159...");
+    float remaining = std::max(248.f, ui::GetContentRegionAvail().y - 95);
+    changed |= ui::InputTextMultiline("##expression", &track.source, {-1, remaining * 0.55f});
+    if (changed || refreshTrack) {
+        refreshTrack = false;
+        try {
+            audio::Bytebeat next(track);
+            trackError.clear();
+            if (music->active()) {
+                bool paused = !music->playing();
+                music->play(std::move(next), track, music->position());
+                music->pause(paused);
+            }
+        } catch (const std::invalid_argument& e) {
+            trackError = e.what();
+        }
+    }
+
+    waveform(*music, remaining * 0.45f);
+    auto play = [&](uint64_t t) {
+        seek = t;
+        if (!music->play(audio::Bytebeat(track), track, t))
+            status = "Audio device unavailable.";
+    };
+    ui::BeginDisabled(!trackError.empty() && !music->active());
+    if (ui::Button(music->playing() ? "Pause" : "Play", {90, 34})) {
+        if (music->active())
+            music->pause(music->playing());
+        else
+            play(seek);
+    }
+    ui::EndDisabled();
+    ui::SameLine();
+    if (ui::Button("Stop", {90, 34})) {
+        music->stop();
+        seek = 0;
+    }
+    ui::SameLine();
+    ui::BeginDisabled(!trackError.empty());
+    if (ui::Button("Restart", {100, 34}))
+        play(0);
+    ui::EndDisabled();
+    ui::SameLine();
+    ui::TextUnformatted(" t = ");
+    ui::SameLine();
+    if (music->playing()) {
+        seek = music->position();
+        ui::TextColored(ImColor(skin.gold), "%llu", (unsigned long long)seek);
+    } else {
+        ui::SetNextItemWidth(170);
+        if (ui::InputScalar("##seek", ImGuiDataType_U64, &seek) && music->active())
+            music->stop();
+    }
+    ui::TextColored(ImColor(skin.gold), "%s", trackError.c_str());
+}
+
+void Editor::sequencer() {
+    const auto size = ui::GetIO().DisplaySize;
+    const float side = std::min(280.f, size.x * 0.26f);
+    auto& tracks = draft.tracks;
+    auto select_track = [&](int id) {
+        music->stop();
+        seek = 0;
+        selectedTrack = id;
+        refreshTrack = true;
+        trackError.clear();
+        status.clear();
+    };
+
+    ui::SetCursorScreenPos({24, 20});
+    ui::TextColored(ImColor(skin.gold), "Sequencer");
+    ui::SetCursorScreenPos({24, 66});
+    ui::BeginChild("tracks", {side - 36, size.y - 288});
+    ui::TextColored(ImColor(skin.mint), "Tracks");
+    for (const auto& [id, track] : tracks) {
+        ui::PushID(id);
+        if (ui::Selectable(track.name.empty() ? "(untitled)" : track.name.c_str(), id == selectedTrack,
+                           0, {0, 34}))
+            select_track(id);
+        ui::PopID();
+    }
+    ui::EndChild();
+    ui::SetCursorScreenPos({24, size.y - 210});
+    ui::BeginChild("manage", {side - 36, 124});
+    bool create = ui::Button("New track", {-1, 34});
+    ui::BeginDisabled(tracks.empty());
+    bool duplicate = ui::Button("Duplicate", {-1, 34});
+    bool remove = ui::Button("Delete", {-1, 34});
+    ui::EndDisabled();
+    if (create || duplicate) {
+        int id = 0;
+        while (tracks.count(id))
+            ++id;
+        auto& next = tracks[id];
+        if (duplicate) {
+            next = tracks.at(selectedTrack);
+            next.name += " (copy)";
+        } else {
+            next.name = "Track " + std::to_string(id + 1);
+        }
+        select_track(id);
+    }
+    if (remove) {
+        for (auto& level : draft.levels)
+            if (level.track == selectedTrack)
+                level.track = -1;
+        tracks.erase(selectedTrack);
+        select_track(tracks.empty() ? -1 : tracks.begin()->first);
+    }
+    ui::EndChild();
+
+    ui::GetWindowDrawList()->AddRectFilled({side, 48}, {size.x - 20, size.y - 76}, skin.panel);
+    ui::SetCursorScreenPos({side + 18, 66});
+    ui::BeginChild("composition", {size.x - side - 56, size.y - 154});
+    if (tracks.empty()) {
+        ui::TextWrapped("Choose New track to start with a Bytebeat expression. Assign music to each level in Settings.");
+    } else {
+        ui::PushID(selectedTrack);
+        track_controls(tracks.at(selectedTrack));
+        ui::PopID();
+    }
+    ui::EndChild();
+
+    ui::SetCursorScreenPos({24, size.y - 56});
+    bool cancel = ui::Button("Cancel", {116, 34}) || IsKeyPressed(KEY_ESCAPE);
+    ui::SameLine();
+    ui::TextColored(ImColor(skin.gold), "%s", status.c_str());
+    ui::SetCursorScreenPos({size.x - 164, size.y - 56});
+    ui::PushStyleColor(ImGuiCol_Button, skin.gold);
+    ui::PushStyleColor(ImGuiCol_Text, skin.navy);
+    bool apply = ui::Button("Apply", {144, 34});
+    ui::PopStyleColor(2);
+    if (apply) {
+        for (const auto& [id, track] : tracks) {
+            try {
+                if (track.name.find_first_not_of(" \t") == std::string::npos)
+                    throw std::invalid_argument("Enter a track name.");
+                audio::Bytebeat check(track);
+            } catch (const std::invalid_argument& e) {
+                select_track(id);
+                status = e.what();
+                return;
+            }
+        }
+        set = std::move(draft);
+        dirty = true;
+    }
+    if (cancel || apply) {
+        music->stop();
+        status.clear();
+        page = Page::Board;
+    }
+}

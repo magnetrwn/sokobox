@@ -33,7 +33,7 @@ class Editor {
     void restore(const Snapshot& state);
     void checkpoint();
 
-    enum class Page { Board, Settings, Open, Confirm, Delete };
+    enum class Page { Board, Settings, Sequencer, Open, Confirm, Delete };
     Page page = Page::Board;
     LevelLibrary library;
     int brush = 35, stroke = -1, lastCell = -1;
@@ -47,6 +47,12 @@ class Editor {
     void palette();
     void preview();
     void settings();
+    void sequencer();
+    void track_controls(audio::Track& track);
+    int selectedTrack = -1;
+    uint64_t seek = 0;
+    bool refreshTrack = false;
+    std::string trackError;
     void picker();
     void reset_view();
     void select(usize index);
