@@ -12,12 +12,11 @@ constexpr ImU32 warning = IM_COL32(255, 119, 105, 255);
 
 constexpr float buttonHeight = 34;
 
-void meter(float width, const char* label, float fraction, const char* value, bool failed = false) {
+void meter(float width, const char* label, float fraction, const char* value, bool alert) {
     const auto origin = ui::GetCursorScreenPos();
     const float height = ui::GetTextLineHeight();
     const float left = origin.x + ui::CalcTextSize("Mem").x + 12;
     const float right = origin.x + width - ui::CalcTextSize("8192 / 8192 KiB").x - 12;
-    const bool alert = failed || fraction >= 0.85f;
     auto* draw = ui::GetWindowDrawList();
     draw->AddText({left - 12 - ui::CalcTextSize(label).x, origin.y}, skin.cream, label);
     draw->AddRectFilled({left, origin.y + 2}, {right, origin.y + height - 2}, skin.ink);
@@ -30,14 +29,22 @@ void meter(float width, const char* label, float fraction, const char* value, bo
 }
 
 void meters(const audio::TrackPlayer& music, float width) {
-    constexpr auto limit = audio::Bytebeat::memoryLimit;
     constexpr int budget = audio::Bytebeat::budgetMs;
-    const auto used = music.memory_used();
     char value[64];
+#ifdef __EMSCRIPTEN__
+    const int queued = music.queued_blocks();
+    std::snprintf(value, sizeof(value), "%d / 4 blocks", queued);
+    meter(width, "Buf", queued / 4.f, value, music.playing() && queued < 2);
+#else
+    constexpr auto limit = audio::Bytebeat::memoryLimit;
+    const auto used = music.memory_used();
     std::snprintf(value, sizeof(value), "%zu / %zu KiB", (used + 1023) / 1024, limit / 1024);
-    meter(width, "Mem", float(used) / limit, value, music.error().find("memory") != std::string::npos);
+    const float fraction = float(used) / limit;
+    meter(width, "Mem", fraction, value, fraction >= 0.85f || music.error().find("memory") != std::string::npos);
+#endif
     std::snprintf(value, sizeof(value), "%.2f / %d ms", music.block_ms(), budget);
-    meter(width, "CPU", music.block_ms() / budget, value);
+    const float cpu = music.block_ms() / budget;
+    meter(width, "CPU", cpu, value, cpu >= 0.85f);
 }
 
 void waveform(const audio::TrackPlayer& music, float height) {

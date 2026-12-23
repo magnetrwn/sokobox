@@ -3,16 +3,11 @@
 #include <algorithm>
 
 namespace audio {
+#ifndef __EMSCRIPTEN__
 TrackPlayer::~TrackPlayer() {
     stop();
     if (IsAudioStreamValid(stream))
         UnloadAudioStream(stream);
-}
-
-void TrackPlayer::set_enabled(bool value) {
-    enabled = value;
-    if (!enabled)
-        stop();
 }
 
 bool TrackPlayer::play(const Track& track, uint64_t start) {
@@ -95,6 +90,14 @@ AudioManager::Device::~Device() {
         CloseAudioDevice();
 }
 
+#endif
+
+void TrackPlayer::set_enabled(bool value) {
+    enabled = value;
+    if (!enabled)
+        stop();
+}
+
 void AudioManager::set_enabled(bool enabled) {
     if (background.is_enabled() == enabled)
         return;
@@ -109,7 +112,7 @@ void AudioManager::select(const Track* track) {
         current.reset();
         return;
     }
-    if (!background.is_enabled() || !IsAudioDeviceReady())
+    if (!background.is_enabled())
         return;
     // The library may be rescanned between scenes. Compare the sound itself,
     // since IDs are local to each set and pointers may have expired.

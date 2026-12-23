@@ -21,6 +21,8 @@ An action replay records movement, sprint changes, item use and Undo with their 
 
 Use a browser with WebGL 2 and a keyboard and mouse. The web build runs entirely in the browser. **Save** writes a levelset to IndexedDB on this device. Wait for the footer to say **Saved in this browser** before leaving. Theme changes persist there too. Private browsing, clearing site data or switching browsers can remove or hide your saves. If the footer warns that storage is temporary, export your work before closing the tab.
 
+Click the game or press a key to allow browser audio. Use **Options → Audio** to toggle music or choose the background track. **Level Editor → Sequencer** previews and edits [Bytebeat tracks](static/levels/README.md#music) using the browser's JavaScript engine. Only import levelsets you trust. Browser playback has no per-track memory limit.
+
 Use the wheel over a puzzle to zoom the board. Ctrl+wheel adjusts browser zoom. The canvas fits the available space in whole 16×9 pixel steps, so narrow margins can appear when the display dimensions fall between steps.
 
 The web main menu replaces Exit with **Load/Save**. Choose **Replays** to import or export individual `.sbr` files (up to 4 MiB). Replays are stored in this browser alongside your saved levelsets. Choose **Levelsets** to transfer puzzles as ZIP files.
@@ -52,7 +54,7 @@ Each target uses its own build directory. Packaging copies the defaults from `st
 Run `./tests/check_dist.sh` after building all three archives. Run `./tests/run_push_test.sh` with a display, or use `xvfb-run -a ./tests/run_push_test.sh` with Xvfb, xauth and Mesa installed.
 
 Desktop builds compile the bundled [QuickJS-NG engine](extern/quickjs/README.md)
-for [Sequencer tracks](static/levels/README.md#desktop-music). To run the
+for [Sequencer tracks](static/levels/README.md#music). To run the
 audio tests without an audio device, configure a native build and run
 `cmake --build build --target bytebeat_test && ./build/bytebeat_test`.
 
@@ -68,6 +70,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory build/site
 ```
 
 Open [localhost:8000](http://127.0.0.1:8000/). The web build uses relative URLs so it also works under a repository subpath. To rebuild the pinned WebGL 2 Raylib and Zstandard libraries, run `./extern/build-web-libs.sh` with the SDK active. Browser ZIP transfers use the vendored MIT-licensed fflate 0.8.2.
+
+To run the browser synthesis tests, serve the repository root with `python3 -m http.server 8000 --bind 127.0.0.1` and open [tests/web_audio.html](http://127.0.0.1:8000/tests/web_audio.html). The tests exercise sample conversion, timing, validation, isolation and timeout recovery.
 
 In **Settings → Pages → Build and deployment**, select **GitHub Actions** as the source. Push the updated `dist/sokobox-web.zip` to `main`, or run **Actions → Deploy Sokobox to Pages** manually. The workflow publishes only the extracted web archive. User saves stay in each browser.
 

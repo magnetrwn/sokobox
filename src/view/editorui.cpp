@@ -316,9 +316,7 @@ void Editor::settings() {
     field("Levelset name", draft.name);
     field("Author", draft.author);
     field("Set description", draft.description);
-#ifndef __EMSCRIPTEN__
     music_ui::picker("Levelset music", draft.music, &draft);
-#endif
     ui::TextColored(ImColor(skin.mint), "Level goal");
     if (ui::RadioButton("Boxes", !l.gem_goal()))
         l.type = "box";
@@ -347,9 +345,7 @@ void Editor::settings() {
     ui::SetNextItemWidth(-1);
     ui::InputInt("##timeout", &timeout, 5, 60);
     ui::Checkbox("Enabled in New Game", &l.valid);
-#ifndef __EMSCRIPTEN__
     music_ui::picker("Level music", l.track, &draft);
-#endif
     ui::EndChild();
     label(left, y + 449, status, skin.gold);
     if (button("Cancel", left, y + 486, 120) || IsKeyPressed(KEY_ESCAPE)) {
@@ -407,12 +403,10 @@ void Editor::picker() {
 Editor::Action Editor::draw() {
     float w = ui::GetIO().DisplaySize.x, h = ui::GetIO().DisplaySize.y;
     box(0, 0, w, h, skin.navy);
-#ifndef __EMSCRIPTEN__
     if (page == Page::Sequencer) {
         sequencer();
         return Action::None;
     }
-#endif
     if (page == Page::Settings) {
         settings();
         return Action::None;
@@ -441,9 +435,7 @@ Editor::Action Editor::draw() {
         return Action::None;
     }
     auto& io = ui::GetIO();
-    float left = w - 596;
-#ifndef __EMSCRIPTEN__
-    left -= 144;
+    const float left = w - 740;
     if (music && button("Sequencer", w - 542, 13, 134)) {
         draft = set;
         selectedTrack = draft.track(level().track) ? level().track : draft.music;
@@ -455,7 +447,6 @@ Editor::Action Editor::draw() {
         page = Page::Sequencer;
         status.clear();
     }
-#endif
     if (left > 160)
         label(16, 21, "Level editor", skin.gold);
     if (button("New set", left, 13, 98)) {

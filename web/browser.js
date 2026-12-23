@@ -20,6 +20,12 @@ for (const type of ['keydown', 'keypress', 'keyup']) {
         else if (event.ctrlKey && ['KeyS', 'KeyA', 'KeyD'].includes(event.code)) event.preventDefault();
     }, true);
 }
+// A real paste event provides clipboard text synchronously for ImGui's Ctrl+V.
+window.addEventListener('paste', event => {
+    if (dialog.open || !Module.editingText) return;
+    Module.pastedText = event.clipboardData.getData('text/plain');
+    event.preventDefault();
+});
 canvas.oncontextmenu = event => event.preventDefault();
 // Leave Ctrl+wheel to the browser. GLFW consumes ordinary wheel events for game zoom.
 canvas.addEventListener('wheel', event => {

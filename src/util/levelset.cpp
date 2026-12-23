@@ -71,7 +71,12 @@ LevelSet::Tracks read_tracks(const inipp::Ini<char>& ini, int base) {
 
 const LevelSet::Tracks& LevelSet::default_tracks() {
     static const Tracks defaults = [] {
+#ifdef __EMSCRIPTEN__
+        // Existing IDBFS preferences predate music. Always use this build's library.
+        std::ifstream input("/sokobox.ini");
+#else
         std::ifstream input(SETTINGS_FILE);
+#endif
         inipp::Ini<char> ini;
         ini.parse(input);
         try {

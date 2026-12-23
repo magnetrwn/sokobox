@@ -1,3 +1,4 @@
+target_sources(sokobox PRIVATE web/audio.cpp)
 target_compile_definitions(sokobox PRIVATE SETTINGS_FILE="/sokobox/sokobox.ini"
     PLATFORM_WEB GRAPHICS_API_OPENGL_ES3 IMGUI_IMPL_OPENGL_ES3)
 target_compile_options(sokobox PRIVATE -fexceptions)
@@ -9,6 +10,6 @@ target_link_options(sokobox PRIVATE
 file(GLOB_RECURSE assets CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/static/*")
 set_property(TARGET sokobox APPEND PROPERTY LINK_DEPENDS "${assets}")
 install(FILES "${CMAKE_BINARY_DIR}/sokobox.js" "${CMAKE_BINARY_DIR}/sokobox.wasm"
-              "${CMAKE_BINARY_DIR}/sokobox.data" web/index.html web/style.css web/browser.js DESTINATION .)
+              "${CMAKE_BINARY_DIR}/sokobox.data" web/index.html web/style.css web/browser.js web/audio.js web/synth.js DESTINATION .)
 install(DIRECTORY web/vendor DESTINATION .)
 install(FILES static/res/LICENSE DESTINATION licenses RENAME LICENSE.art)

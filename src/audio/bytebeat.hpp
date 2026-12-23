@@ -14,6 +14,14 @@ struct Track {
     Mode mode = Mode::Unsigned;
     int rate = 8000;
     int volume = 20;
+
+    const char* validation_error() const {
+        if (rate < 1 || rate > maxRate)
+            return "Sample rate must be 1 to 48000 Hz.";
+        if (source.empty() || source.size() > 16384)
+            return "Enter an expression of up to 16 KiB.";
+        return nullptr;
+    }
 };
 
 class Bytebeat {

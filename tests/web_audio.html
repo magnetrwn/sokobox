@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sokobox browser synthesis tests</title>
+<pre id="results">Running…</pre>
+<script src="../web/synth.js"></script>
+<script>
+'use strict';
+const results = document.querySelector('#results');
+function check(condition, message) {
+    if (!condition) throw Error(message);
+}
+
+function run(request, count = 1) {
+    return new Promise((resolve, reject) => {
+        const blocks = [];
+        const synth = createSynth(request, block => {
+            blocks.push(block);
+            if (!block.error && blocks.length < count) return synth.next();
+            synth.close();
+            resolve(blocks);
+        }, error => {
+            synth.close();
+            reject(Error(error));
+        });
+    });
+}
+
+async function test() {
+    const track = {source: 't', rate: 11025, mode: 0, start: 0, size: 2048, budget: 50};
+    const blocks = await run(track, 12);
+    for (const [i, block] of blocks.entries()) {
+        check(!block.error, block.error);
+        for (const [j, value] of block.samples.entries()) {
+            const t = Math.floor((i * track.size + j) * track.rate / 48000);
+            check(value === ((t & 255) - 128) / 128, 'Fractional sample rate');
+        }
+    }
+
+    const [signed] = await run({...track, mode: 1, rate: 48000, source: 't - 1.5'});
+    check(signed.samples[0] === -2 / 128 && signed.samples[130] === -1, 'Signed wrapping');
+    const [seek] = await run({...track, source: 't ? melody(t) : (melody=x=>cos(PI*x)*2,0)',
+                              start: 17, mode: 2, rate: 48000});
+    check(seek.samples[0] === -1 && seek.samples[1] === 1, 'Float clipping and seek initialization');
+
+    const [draft] = await run({checks: [
+        {id: 1, source: '(() => { throw Error() })()'}, {id: 2, source: 't + ('}
+    ]});
+    check(draft.id === 2 && draft.error, 'Compile without executing');
+    const [invalid] = await run({...track, source: '"not a number"'});
+    check(invalid.error.includes('numeric'), 'Non-numeric sample');
+
+    const [scope] = await run({...track, mode: 2,
+        source: 'self.origin==="null" && typeof document==="undefined" && typeof Module==="undefined"'});
+    check(scope.samples[0] === 1, 'Isolated worker origin');
+    const message = await run({...track, source: '(()=>{for(;;){}})()'})
+        .then(() => '', error => error.message);
+    check(message.includes('timed out'), 'Worker watchdog');
+    const [again] = await run(track);
+    check(again.samples[0] === -1, 'Recovery after timeout');
+    check(!document.querySelector('iframe'), 'Sandbox cleanup');
+}
+
+test().then(() => results.textContent = 'PASS', error => results.textContent = 'FAIL ' + error);
+</script>

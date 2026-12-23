@@ -232,6 +232,9 @@ void frame_input() {
         io.AddInputCharacter(c);
     ImGui_ImplOpenGL3_NewFrame();
     ui::NewFrame();
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ Module.editingText = !!$0; }, io.WantTextInput);
+#endif
 }
 
 // Grow left from the move counter and reserve the rest of the bar for the title.
@@ -346,8 +349,24 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     auto& io = ui::GetIO();
     io.IniFilename = nullptr;
     auto& platform = ui::GetPlatformIO();
+#ifdef __EMSCRIPTEN__
+    platform.Platform_GetClipboardTextFn = [](ImGuiContext*) -> const char* {
+        static std::string pasted;
+        const int size = EM_ASM_INT({ return lengthBytesUTF8(Module.pastedText || ""); });
+        pasted.resize(size);
+        EM_ASM({
+            stringToUTF8(Module.pastedText || "", $0, $1);
+            Module.pastedText = "";
+        }, pasted.data(), size + 1);
+        return pasted.c_str();
+    };
+    platform.Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) {
+        EM_ASM({ navigator.clipboard?.writeText(UTF8ToString($0)).catch(() => {}); }, text);
+    };
+#else
     platform.Platform_GetClipboardTextFn = [](ImGuiContext*) { return GetClipboardText(); };
     platform.Platform_SetClipboardTextFn = [](ImGuiContext*, const char* text) { SetClipboardText(text); };
+#endif
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     auto& style = ui::GetStyle();
     style.FontSizeBase = 18;
@@ -356,6 +375,9 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     theme::apply(theme::load());
     if (util::cfg_string("Settings.Controls", "MOVEMENT", "WASD") == "WQAS")
         layout = MovementLayout::WQAS;
+    globalTrack = LevelSet::global_track();
+    musicEnabled = util::cfg_string("Settings.Audio", "MUSIC_ENABLED", "true") != "false";
+    sfxEnabled = util::cfg_string("Settings.Audio", "SFX_ENABLED", "true") != "false";
 #ifdef __EMSCRIPTEN__
     // Give small strokes extra coverage when the canvas fits a narrow viewport.
     ImFontConfig font;
@@ -364,9 +386,6 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     io.Fonts->AddFontDefaultVector(&font);
     const char* glsl = "#version 300 es";
 #else
-    globalTrack = LevelSet::global_track();
-    musicEnabled = util::cfg_string("Settings.Audio", "MUSIC_ENABLED", "true") != "false";
-    sfxEnabled = util::cfg_string("Settings.Audio", "SFX_ENABLED", "true") != "false";
     const char* glsl = "#version 330";
 #endif
     if (!ImGui_ImplOpenGL3_Init(glsl))
@@ -446,7 +465,6 @@ Command GameUI::options() {
         huesChanged = false;
     }
     keymap(width() / 2 + 194, y, layout);
-#ifndef __EMSCRIPTEN__
     rect(x - 178, y + 91, 356, 112, skin.panel);
     text(x - 160, y + 111, "Audio", skin.cream);
     bool audioChanged = false;
@@ -468,9 +486,6 @@ Command GameUI::options() {
             {"SFX_ENABLED", sfxEnabled ? "true" : "false"},
             {"MUSIC_TRACK", LevelSet::track_reference(globalTrack)}});
     const float backY = y + 214;
-#else
-    const float backY = y + 106;
-#endif
     if (saveFailed)
         centered(x, backY + 48, "Could not save settings to sokobox.ini", skin.gold, 15);
     return button("Back", x - 160, backY, 320, 44, true) ? Command::Home : Command::None;

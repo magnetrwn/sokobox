@@ -136,10 +136,8 @@ struct Bytebeat::Runtime {
 };
 
 Bytebeat::Bytebeat(const Track& track, uint64_t start) : mode(track.mode), cursor(start) {
-    if (track.rate < 1 || track.rate > maxRate)
-        throw std::invalid_argument("Sample rate must be 1 to 48000 Hz.");
-    if (track.source.empty() || track.source.size() > 16384)
-        throw std::invalid_argument("Enter an expression of up to 16 KiB.");
+    if (auto message = track.validation_error())
+        throw std::invalid_argument(message);
     runtime = std::make_unique<Runtime>();
     runtime->compile(track);
 }

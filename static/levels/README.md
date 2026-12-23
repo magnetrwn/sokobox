@@ -14,7 +14,7 @@ A levelset descriptor is structured as follows:
 + `[Set.Overview]`, an overview section containing settings shared by all levels 
 + `[Set.Levels.#]`, a section for each level settings, where `#` matches the `LEVEL_ID` integer
 
-## Desktop music
+## Music
 
 **Options → Background music** selects a shared song for menus and the editor.
 The default is Square Melody Thingy (`MUSIC_TRACK=default:6` in
@@ -65,7 +65,7 @@ TRACK_EXPRESSION = notes=[0,3,7,10], n=notes[(t>>12)&3], sin(2*PI*220*pow(2,n/12
   once per sample. Volume is a percentage from 0 to 100.
 - `unsigned` and `signed` floor and wrap to eight bits. Their respective
   midpoints are 128 and 0. `float` clamps to the range −1 to 1.
-- Desktop playback uses QuickJS-NG. Write a JavaScript expression that
+- Write a JavaScript expression that
   returns a number or boolean. Functions, closures, typed arrays and
   standard JavaScript methods are available. Math functions and constants
   are also available without the `Math.` prefix. For example,
@@ -76,7 +76,7 @@ TRACK_EXPRESSION = notes=[0,3,7,10], n=notes[(t>>12)&3], sin(2*PI*220*pow(2,n/12
   and runs sample zero once before a nonzero starting point. Use Restart
   for exact playback of tracks with feedback. The editor escapes line breaks
   as `\n` and backslashes as `\\` in the INI file.
-- The **Mem** bar samples QuickJS allocations every 200 ms during preview.
+- On desktop, the **Mem** bar samples QuickJS-NG allocations every 200 ms during preview.
   The 8 MiB limit includes the runtime and sample buffer. A rejected
   allocation can trigger an error even when current usage is low.
   A track also has a 512 KiB stack limit, a 16 KiB source limit and a
@@ -88,9 +88,18 @@ TRACK_EXPRESSION = notes=[0,3,7,10], n=notes[(t>>12)&3], sin(2*PI*220*pow(2,n/12
   For uninterrupted playback, generation must average under 42.7 ms per
   output block at 48 kHz.
   A script error stops music and leaves the puzzle running.
-- Each track gets a separate in-process runtime without game bindings,
-  filesystem access, networking or a module loader. The runtime shares
-  the game's process. Only load levelsets from sources you trust.
+- On the web, a sandboxed frame starts a dedicated worker for each playing
+  track. The worker runs the expression with the browser's JavaScript engine
+  and sends mono samples to Web Audio. Click or press a key to start playback.
+  **Buf** shows the queued blocks out of four. **CPU** measures the latest
+  block against the same 50 ms budget. The browser checks that budget after
+  the block returns. A separate one-second watchdog stops an unresponsive worker.
+  Browser timer precision can make short blocks read as zero.
+- Only load levelsets from sources you trust. Desktop tracks run in a separate
+  QuickJS runtime without game bindings or a module loader. The web worker
+  has an opaque origin and a restrictive content security policy, but browser
+  playback cannot enforce the desktop memory limit. Use standard JavaScript
+  and Math functions for tracks that work on both platforms.
 - Use `t % 32000` in place of `t` for a 32000-sample repeating phrase.
 
 ## Level goals

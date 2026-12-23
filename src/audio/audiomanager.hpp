@@ -4,18 +4,32 @@
 #include <utility>
 
 namespace audio {
-// The game thread owns raylib streams and consumes only completed blocks.
+// Native builds stream through raylib. The browser owns its Web Audio queue.
 class TrackPlayer {
+#ifdef __EMSCRIPTEN__
+    int buffered = 0;
+#else
     SynthWorker& worker;
-    SynthWorker::Channel channel;
     AudioStream stream{};
+    bool started = false;
+#endif
+    SynthWorker::Channel channel;
     bool enabled = true;
-    bool requested = false, started = false, paused = false;
+    bool requested = false, paused = false;
     SynthWorker::Block block{};
     SynthWorker::Status status;
 
   public:
+#ifdef __EMSCRIPTEN__
+    explicit TrackPlayer(SynthWorker::Channel channel) : channel(channel) {}
+    int queued_blocks() const { return buffered; }
+    void validate(const std::map<int, Track>& tracks);
+    std::optional<SynthWorker::Validation> validation();
+#else
     TrackPlayer(SynthWorker& worker, SynthWorker::Channel channel) : worker(worker), channel(channel) {}
+    void validate(std::map<int, Track> tracks) { worker.validate(std::move(tracks)); }
+    auto validation() { return worker.validation(); }
+#endif
     TrackPlayer(const TrackPlayer&) = delete;
     TrackPlayer& operator=(const TrackPlayer&) = delete;
     ~TrackPlayer();
@@ -33,24 +47,30 @@ class TrackPlayer {
     bool playing() const { return active() && !paused; }
     uint64_t position() const { return block.start; }
     const auto& waveform() const { return block.samples; }
-    void validate(std::map<int, Track> tracks) { worker.validate(std::move(tracks)); }
-    auto validation() { return worker.validation(); }
 };
 
 // The preview has its own stream so it never rewinds the background synth.
 class AudioManager {
+#ifdef __EMSCRIPTEN__
+    TrackPlayer background{SynthWorker::Background};
+#else
     struct Device {
         Device();
         ~Device();
     } device;
     SynthWorker worker;
     TrackPlayer background{worker, SynthWorker::Background};
+#endif
     std::optional<Track> current;
     std::optional<int> menuSelection;
     void select(const Track* track);
 
   public:
+#ifdef __EMSCRIPTEN__
+    TrackPlayer preview{SynthWorker::Preview};
+#else
     TrackPlayer preview{worker, SynthWorker::Preview};
+#endif
     void set_enabled(bool enabled);
     void menu(int global);
     void level(const Track* track);

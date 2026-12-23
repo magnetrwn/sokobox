@@ -1,6 +1,6 @@
 file(GLOB_RECURSE PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.*pp")
 if(EMSCRIPTEN)
-    list(FILTER PROJECT_SOURCES EXCLUDE REGEX "/audio/|/sequencer.cpp$")
+    list(FILTER PROJECT_SOURCES EXCLUDE REGEX "/audio/(bytebeat|synthworker)\\.cpp$")
 endif()
 add_executable(${PROJECT_NAME} ${PROJECT_SOURCES})
 set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})

@@ -64,12 +64,8 @@ struct Game {
     Atlas atlas_player{PLAYER.c_str(), PLAYER_SZ};
     IsometricView isometric{{WINDOW_W, WINDOW_H}, {WINDOW_W / 2, TILES_SCALE / 4}};
     MergedTexture merged = MergedTexture::build({&atlas_graphics, &atlas_animated, &atlas_static, &atlas_player});
-#ifdef __EMSCRIPTEN__
-    Editor editor{isometric, merged};
-#else
     audio::AudioManager music;
     Editor editor{isometric, merged, &music.preview};
-#endif
     CheckerFloor floor{theme::skin.darkFloor, theme::skin.lightFloor};
     GameUI ui{isometric, editor};
     LevelLibrary library;
@@ -95,9 +91,7 @@ struct Game {
     }
 
     void start_music(const LevelSet& set, const LevelInfo& level) {
-#ifndef __EMSCRIPTEN__
         music.level(set.music_for(level, ui.globalTrack));
-#endif
     }
 
     std::unique_ptr<Puzzle> load_replay() {
@@ -133,12 +127,10 @@ struct Game {
         rlViewport(0, 0, pixels, int(roundf(WINDOW_H * scale)));
         ImGui::GetIO().DisplayFramebufferScale = {scale, scale};
 #endif
-#ifndef __EMSCRIPTEN__
         music.set_enabled(ui.musicEnabled);
         if (ui.screen != Screen::Play)
             music.menu(ui.globalTrack);
         music.update(ui.screen == Screen::Play ? ui.paused : editor.in_sequencer());
-#endif
         BeginDrawing();
         ClearBackground(theme::skin.background);
         if (ui.screen == Screen::Play) {
