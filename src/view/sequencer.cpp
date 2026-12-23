@@ -12,12 +12,11 @@ constexpr ImU32 warning = IM_COL32(255, 119, 105, 255);
 
 constexpr float buttonHeight = 34;
 
-void meter(const char* label, float fraction, const char* value, bool failed = false) {
+void meter(float width, const char* label, float fraction, const char* value, bool failed = false) {
     const auto origin = ui::GetCursorScreenPos();
-    const float width = ui::GetContentRegionAvail().x;
     const float height = ui::GetTextLineHeight();
-    const float margin = ui::CalcTextSize("8192 / 8192 KiB").x + 12;
-    const float left = origin.x + margin, right = origin.x + width - margin;
+    const float left = origin.x + ui::CalcTextSize("Mem").x + 12;
+    const float right = origin.x + width - ui::CalcTextSize("8192 / 8192 KiB").x - 12;
     const bool alert = failed || fraction >= 0.85f;
     auto* draw = ui::GetWindowDrawList();
     draw->AddText({left - 12 - ui::CalcTextSize(label).x, origin.y}, skin.cream, label);
@@ -30,15 +29,15 @@ void meter(const char* label, float fraction, const char* value, bool failed = f
     ui::Dummy({width, height});
 }
 
-void meters(const audio::TrackPlayer& music) {
+void meters(const audio::TrackPlayer& music, float width) {
     constexpr auto limit = audio::Bytebeat::memoryLimit;
     constexpr int budget = audio::Bytebeat::budgetMs;
     const auto used = music.memory_used();
     char value[64];
     std::snprintf(value, sizeof(value), "%zu / %zu KiB", (used + 1023) / 1024, limit / 1024);
-    meter("Mem", float(used) / limit, value, music.error().find("memory") != std::string::npos);
+    meter(width, "Mem", float(used) / limit, value, music.error().find("memory") != std::string::npos);
     std::snprintf(value, sizeof(value), "%.2f / %d ms", music.block_ms(), budget);
-    meter("CPU", music.block_ms() / budget, value);
+    meter(width, "CPU", music.block_ms() / budget, value);
 }
 
 void waveform(const audio::TrackPlayer& music, float height) {
@@ -93,7 +92,11 @@ void Editor::track_controls(audio::Track& track) {
     ui::Dummy({0, 4});
     ui::TextColored(ImColor(skin.mint), "Expression");
     const float gap = ui::GetStyle().ItemSpacing.y;
-    const float reserved = 2 * ui::GetTextLineHeight() + ui::GetFrameHeight() + 4 * gap;
+    const float meterHeight = 2 * ui::GetTextLineHeight() + gap;
+    const auto& error = trackError.empty() ? music->error() : trackError;
+    const auto& message = error.empty() ? status : error;
+    const float reserved = meterHeight + 2 * gap +
+                           (message.empty() ? 0.f : ui::GetTextLineHeightWithSpacing());
     const float remaining = std::max(160.f, ui::GetContentRegionAvail().y - reserved);
     const float waveHeight = std::clamp(roundf(remaining * 0.34f), 64.f, 150.f);
     changed |= ui::InputTextMultiline("##expression", &track.source, {-1, remaining - waveHeight},
@@ -117,16 +120,14 @@ void Editor::track_controls(audio::Track& track) {
     }
 
     waveform(*music, waveHeight);
-    meters(*music);
 
     constexpr float seekWidth = 170;
     const float seekX = width - seekWidth - ui::CalcTextSize("t =").x - ui::GetStyle().ItemSpacing.x;
-    const auto& error = trackError.empty() ? music->error() : trackError;
+    const float seekY = ui::GetCursorPosY() + roundf((meterHeight - ui::GetFrameHeight()) / 2);
+    ui::BeginGroup();
+    meters(*music, seekX - 24);
+    ui::SetCursorPos({seekX, seekY});
     ui::AlignTextToFramePadding();
-    ui::PushTextWrapPos(seekX - 12);
-    ui::TextColored(ImColor(warning), "%s", error.empty() ? status.c_str() : error.c_str());
-    ui::PopTextWrapPos();
-    ui::SameLine(seekX);
     ui::TextUnformatted("t =");
     ui::SameLine();
     if (music->playing())
@@ -135,6 +136,12 @@ void Editor::track_controls(audio::Track& track) {
     const auto seekFlags = music->playing() ? ImGuiInputTextFlags_ReadOnly : ImGuiInputTextFlags_None;
     if (ui::InputScalar("##seek", ImGuiDataType_U64, &seek, nullptr, nullptr, nullptr, seekFlags))
         music->stop();
+    ui::EndGroup();
+    if (!message.empty()) {
+        ui::PushTextWrapPos(0);
+        ui::TextColored(ImColor(warning), "%s", message.c_str());
+        ui::PopTextWrapPos();
+    }
 }
 
 void Editor::playback_controls(const audio::Track& track, float width, float footer) {
