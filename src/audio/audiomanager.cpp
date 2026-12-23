@@ -9,7 +9,15 @@ TrackPlayer::~TrackPlayer() {
         UnloadAudioStream(stream);
 }
 
+void TrackPlayer::set_enabled(bool value) {
+    enabled = value;
+    if (!enabled)
+        stop();
+}
+
 bool TrackPlayer::play(const Track& track, uint64_t start) {
+    if (!enabled)
+        return false;
     if (!IsAudioStreamValid(stream) && IsAudioDeviceReady())
         stream = LoadAudioStream(maxRate, 32, 1);
     if (!IsAudioStreamValid(stream))
@@ -87,8 +95,21 @@ AudioManager::Device::~Device() {
         CloseAudioDevice();
 }
 
+void AudioManager::set_enabled(bool enabled) {
+    if (background.is_enabled() == enabled)
+        return;
+    background.set_enabled(enabled);
+    preview.set_enabled(enabled);
+    menuSelection.reset();
+}
+
 void AudioManager::select(const Track* track) {
-    if (!track || !IsAudioDeviceReady())
+    if (!track) {
+        background.stop();
+        current.reset();
+        return;
+    }
+    if (!background.is_enabled() || !IsAudioDeviceReady())
         return;
     // The library may be rescanned between scenes. Compare the sound itself,
     // since IDs are local to each set and pointers may have expired.

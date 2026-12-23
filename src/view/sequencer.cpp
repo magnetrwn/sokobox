@@ -141,6 +141,10 @@ void Editor::playback_controls(const audio::Track& track, float width, float foo
     constexpr float buttonWidth = 100;
     const float controlsWidth = 3 * buttonWidth + 2 * ui::GetStyle().ItemSpacing.x;
     ui::SetCursorScreenPos({roundf((width - controlsWidth) / 2), footer});
+    if (!music->is_enabled()) {
+        ui::TextColored(ImColor(skin.muted), "Music is off in Options");
+        return;
+    }
     auto play = [&](uint64_t t) {
         seek = t;
         if (!music->play(track, t))

@@ -365,6 +365,8 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     const char* glsl = "#version 300 es";
 #else
     globalTrack = LevelSet::global_track();
+    musicEnabled = util::cfg_string("Settings.Audio", "MUSIC_ENABLED", "true") != "false";
+    sfxEnabled = util::cfg_string("Settings.Audio", "SFX_ENABLED", "true") != "false";
     const char* glsl = "#version 330";
 #endif
     if (!ImGui_ImplOpenGL3_Init(glsl))
@@ -416,25 +418,25 @@ Command GameUI::home() {
 
 Command GameUI::options() {
     const float x = width() / 2 - 214, y = height() / 2;
-    rect(x - 178, y - 214, 356, 181, skin.panel);
+    rect(x - 178, y - 214, 356, 155, skin.panel);
     centered(x, y - 254, "Options", skin.gold, 32);
-    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 204, 320, 44))
+    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 204, 320, 38))
         follow = !follow;
-    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 144, 320, 44))
+    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 155, 320, 38))
         stats = !stats;
-    text(x - 160, y - 74, "Move", skin.cream);
+    text(x - 160, y - 96, "Move", skin.cream);
     auto layout_button = [&](MovementLayout option, const char* name, float left) {
-        if (button(name, left, y - 84, 112, 38, layout == option) && layout != option) {
+        if (button(name, left, y - 106, 112, 36, layout == option) && layout != option) {
             layout = option;
             saveFailed = !util::save_settings("Settings.Controls", {{"MOVEMENT", name}});
         }
     };
     layout_button(MovementLayout::WASD, "WASD", x - 80);
     layout_button(MovementLayout::WQAS, "WQAS", x + 48);
-    rect(x - 178, y - 23, 356, 150, skin.panel);
+    rect(x - 178, y - 49, 356, 130, skin.panel);
     auto colors = skin.settings;
-    hue_slider("Base hue", x - 160, y + 14, colors.base.hue, theme::defaultBase.hue);
-    hue_slider("Contrast hue", x - 160, y + 82, colors.contrast.hue, theme::defaultContrast.hue);
+    hue_slider("Base hue", x - 160, y - 16, colors.base.hue, theme::defaultBase.hue);
+    hue_slider("Contrast hue", x - 160, y + 45, colors.contrast.hue, theme::defaultContrast.hue);
     if (colors.base.hue != skin.settings.base.hue || colors.contrast.hue != skin.settings.contrast.hue) {
         theme::apply(colors);
         huesChanged = true;
@@ -445,17 +447,29 @@ Command GameUI::options() {
     }
     keymap(width() / 2 + 194, y, layout);
 #ifndef __EMSCRIPTEN__
-    rect(x - 178, y + 137, 356, 66, skin.panel);
-    ui::SetCursorScreenPos({x - 160, y + 146});
+    rect(x - 178, y + 91, 356, 112, skin.panel);
+    text(x - 160, y + 111, "Audio", skin.cream);
+    bool audioChanged = false;
+    auto toggle = [&](const char* label, bool& enabled, float left) {
+        if (button(label, left, y + 101, 112, 36, enabled)) {
+            enabled = !enabled;
+            audioChanged = true;
+        }
+    };
+    toggle("Music", musicEnabled, x - 80);
+    toggle("SFX", sfxEnabled, x + 48);
+    ui::SetCursorScreenPos({x - 160, y + 147});
     ui::BeginChild("music options", {320, 56});
-    if (music_ui::picker("Background music", globalTrack)) {
-        auto ref = LevelSet::track_reference(globalTrack);
-        saveFailed = !util::save_settings("Settings.Audio", {{"MUSIC_TRACK", ref}});
-    }
+    audioChanged |= music_ui::picker("Background music", globalTrack);
     ui::EndChild();
+    if (audioChanged)
+        saveFailed = !util::save_settings("Settings.Audio", {
+            {"MUSIC_ENABLED", musicEnabled ? "true" : "false"},
+            {"SFX_ENABLED", sfxEnabled ? "true" : "false"},
+            {"MUSIC_TRACK", LevelSet::track_reference(globalTrack)}});
     const float backY = y + 214;
 #else
-    const float backY = y + 188;
+    const float backY = y + 106;
 #endif
     if (saveFailed)
         centered(x, backY + 48, "Could not save settings to sokobox.ini", skin.gold, 15);

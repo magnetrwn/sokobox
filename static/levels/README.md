@@ -27,9 +27,14 @@ For gameplay, editor tests and replays, the first available choice wins.
 2. **Levelset music** sets `LEVELSET_TRACK` in `[Set.Overview]`.
 3. **Background music** supplies the global fallback.
 
-**No track** passes the choice to the next setting. When all choices are
-empty, the current song keeps playing. Choosing the same song across scenes
-preserves the playback position.
+**No track** at level or levelset scope inherits the next setting. Choosing
+**No track** globally silences menus, the editor and levels without their own
+music. Choosing the same song across scenes preserves the playback position.
+
+**Options → Audio** saves `MUSIC_ENABLED` and `SFX_ENABLED` under
+`[Settings.Audio]`. Both default to `true`. Turning Music off silences all
+music, including level overrides and Sequencer previews, while retaining
+your selections. SFX stores a preference for future sound effects.
 
 Open **Sequencer** in the editor and choose **New track**. Press **Play** to
 preview the expression, or edit `t` while stopped or paused to start at a

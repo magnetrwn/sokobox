@@ -134,6 +134,7 @@ struct Game {
         ImGui::GetIO().DisplayFramebufferScale = {scale, scale};
 #endif
 #ifndef __EMSCRIPTEN__
+        music.set_enabled(ui.musicEnabled);
         if (ui.screen != Screen::Play)
             music.menu(ui.globalTrack);
         music.update(ui.screen == Screen::Play ? ui.paused : editor.in_sequencer());

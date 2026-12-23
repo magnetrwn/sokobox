@@ -9,6 +9,7 @@ class TrackPlayer {
     SynthWorker& worker;
     SynthWorker::Channel channel;
     AudioStream stream{};
+    bool enabled = true;
     bool requested = false, started = false, paused = false;
     SynthWorker::Block block{};
     SynthWorker::Status status;
@@ -18,6 +19,8 @@ class TrackPlayer {
     TrackPlayer(const TrackPlayer&) = delete;
     TrackPlayer& operator=(const TrackPlayer&) = delete;
     ~TrackPlayer();
+    bool is_enabled() const { return enabled; }
+    void set_enabled(bool value);
     bool play(const Track& track, uint64_t start = 0);
     float block_ms() const { return status.blockMs; }
     size_t memory_used() const { return status.used; }
@@ -48,6 +51,7 @@ class AudioManager {
 
   public:
     TrackPlayer preview{worker, SynthWorker::Preview};
+    void set_enabled(bool enabled);
     void menu(int global);
     void level(const Track* track);
     void update(bool suspendBackground);
