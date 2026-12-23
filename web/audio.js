@@ -85,8 +85,11 @@ class MusicChannel {
             for (const item of this.queue) {
                 if (item.node) continue;
                 const node = item.node = ctx.createBufferSource();
-                node.buffer = ctx.createBuffer(1, size, 48000);
-                node.buffer.copyToChannel(item.samples, 0);
+                // Firefox can take the samples when the buffer is assigned.
+                // Populate it first so the source never receives a silent buffer.
+                const buffer = ctx.createBuffer(1, size, 48000);
+                buffer.copyToChannel(item.samples, 0);
+                node.buffer = buffer;
                 node.connect(this.gain);
                 node.onended = () => {
                     const index = this.queue.indexOf(item);

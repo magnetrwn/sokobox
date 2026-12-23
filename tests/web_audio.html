@@ -2,7 +2,9 @@
 <meta charset="utf-8">
 <title>Sokobox browser synthesis tests</title>
 <pre id="results">Running…</pre>
+<script>var Module = {};</script>
 <script src="../web/synth.js"></script>
+<script src="../web/audio.js"></script>
 <script>
 'use strict';
 const results = document.querySelector('#results');
@@ -25,6 +27,24 @@ function run(request, count = 1) {
     });
 }
 
+// The waveform shows worker output. Also verify the actual Web Audio output
+// after buffer assignment, scheduling and gain, without needing a sound card.
+async function checkPlayback(blocks, size) {
+    const channel = new MusicChannel();
+    const context = new OfflineAudioContext(1, blocks.length * size, 48000);
+    channel.context = context;
+    channel.gain = context.createGain();
+    channel.gain.connect(context.destination);
+    channel.volume(50);
+    channel.fill = () => {}; // Supply the recorded blocks directly.
+    for (const block of blocks) channel.enqueue(block, size);
+    const samples = (await context.startRendering()).getChannelData(0);
+    for (let i = 0; i < samples.length; ++i) {
+        const expected = blocks[Math.floor(i / size)].samples[i % size] * 0.5;
+        check(Math.abs(samples[i] - expected) < 1e-6, 'Web Audio output at sample ' + i);
+    }
+}
+
 async function test() {
     const track = {source: 't', rate: 11025, mode: 0, start: 0, size: 2048, budget: 50};
     const blocks = await run(track, 12);
@@ -35,6 +55,8 @@ async function test() {
             check(value === ((t & 255) - 128) / 128, 'Fractional sample rate');
         }
     }
+
+    await checkPlayback(blocks.slice(0, 4), track.size);
 
     const [signed] = await run({...track, mode: 1, rate: 48000, source: 't - 1.5'});
     check(signed.samples[0] === -2 / 128 && signed.samples[130] === -1, 'Signed wrapping');
