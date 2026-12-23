@@ -18,6 +18,7 @@ class SynthWorker {
     };
     struct Status {
         size_t used = 0;
+        float blockMs = 0;
         std::string error;
     };
     struct Validation {

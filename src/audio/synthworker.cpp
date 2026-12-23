@@ -174,6 +174,7 @@ void SynthWorker::run() {
             }
             if (render) {
                 renderer->fill(block);
+                status.blockMs = renderer->synth.block_ms();
                 if (channel == Preview && Clock::now() >= renderer->nextMeasurement) {
                     status.used = renderer->synth.memory_used();
                     renderer->nextMeasurement = Clock::now() + std::chrono::milliseconds(200);
@@ -181,8 +182,10 @@ void SynthWorker::run() {
             }
         } catch (const std::exception& e) {
             status.error = e.what();
-            if (renderer)
+            if (renderer) {
+                status.blockMs = renderer->synth.block_ms();
                 status.used = renderer->synth.memory_used();
+            }
             renderer.reset();
         }
         lock.lock();

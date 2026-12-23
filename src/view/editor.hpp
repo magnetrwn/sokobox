@@ -50,6 +50,7 @@ class Editor {
     int first_track() const;
     void sequencer();
     void track_controls(audio::Track& track);
+    void playback_controls(const audio::Track& track, float width, float footer);
     audio::Track defaultPreview;
     int selectedTrack = -1;
     uint64_t seek = 0;

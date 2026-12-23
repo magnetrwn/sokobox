@@ -60,7 +60,8 @@ static void test_worker() {
     track.source = "t ? next() : (next = (()=>{let n=0;return ()=>++n%127})(),0)";
     worker.start(preview, track, 0);
     wait_for([&] { return worker.pop(preview, block, true); });
-    check(worker.status(preview).used > 0 && block.samples[1] == -127/128.f);
+    check(worker.status(preview).used > 0 && worker.status(preview).blockMs > 0);
+    check(block.samples[1] == -127/128.f);
     wait_for([&] { return worker.pop(preview, block, false); });
     check(block.start == Bytebeat::blockSize && block.samples[0] == (int(block.start % 127) - 128)/128.f);
 
@@ -90,6 +91,7 @@ static void test_worker() {
     worker.start(preview, bad, 0);
     wait_for([&] { return !worker.status(preview).error.empty(); });
     check(worker.status(preview).error.find("budget") != std::string::npos);
+    check(worker.status(preview).blockMs >= Bytebeat::budgetMs);
     worker.start(preview, track, 0);
     wait_for([&] { return worker.pop(preview, block, true); });
     check(worker.status(preview).error.empty());

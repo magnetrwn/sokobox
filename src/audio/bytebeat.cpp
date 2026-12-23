@@ -9,7 +9,7 @@
 namespace audio {
 namespace {
 using Clock = std::chrono::steady_clock;
-constexpr auto budget = std::chrono::milliseconds(50);
+constexpr auto budget = std::chrono::milliseconds(Bytebeat::budgetMs);
 constexpr size_t stackLimit = 512 * 1024;
 
 // Compile once without executing the imported expression. The sample function
@@ -57,6 +57,7 @@ struct Bytebeat::Runtime {
     JSContext* ctx = nullptr;
     JSValue render = JS_UNDEFINED;
     Clock::time_point deadline;
+    float blockMs = 0;
 
     ~Runtime() {
         if (ctx) {
@@ -112,9 +113,11 @@ struct Bytebeat::Runtime {
     }
 
     void fill(uint64_t start, float* samples, size_t count, Mode mode) {
-        deadline = Clock::now() + budget;
+        const auto begin = Clock::now();
+        deadline = begin + budget;
         JSValue args[] = {JS_NewFloat64(ctx, double(start)), JS_NewInt32(ctx, int(count))};
         JSValue result = JS_Call(ctx, render, JS_UNDEFINED, 2, args);
+        blockMs = std::chrono::duration<float, std::milli>(Clock::now() - begin).count();
         if (JS_IsException(result))
             fail();
         size_t bytes = 0;
@@ -151,6 +154,10 @@ void Bytebeat::render(float* samples, size_t count) {
         samples += n;
         count -= n;
     }
+}
+
+float Bytebeat::block_ms() const {
+    return runtime->blockMs;
 }
 
 size_t Bytebeat::memory_used() const {

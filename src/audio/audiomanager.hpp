@@ -19,6 +19,7 @@ class TrackPlayer {
     TrackPlayer& operator=(const TrackPlayer&) = delete;
     ~TrackPlayer();
     bool play(const Track& track, uint64_t start = 0);
+    float block_ms() const { return status.blockMs; }
     size_t memory_used() const { return status.used; }
     const std::string& error() const { return status.error; }
     void update();

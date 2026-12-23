@@ -10,20 +10,35 @@ namespace ui = ImGui;
 using theme::skin;
 constexpr ImU32 warning = IM_COL32(255, 119, 105, 255);
 
-void memory_meter(audio::TrackPlayer& music) {
+constexpr float buttonHeight = 34;
+
+void meter(const char* label, float fraction, const char* value, bool failed = false) {
+    const auto origin = ui::GetCursorScreenPos();
+    const float width = ui::GetContentRegionAvail().x;
+    const float height = ui::GetTextLineHeight();
+    const float margin = ui::CalcTextSize("8192 / 8192 KiB").x + 12;
+    const float left = origin.x + margin, right = origin.x + width - margin;
+    const bool alert = failed || fraction >= 0.85f;
+    auto* draw = ui::GetWindowDrawList();
+    draw->AddText({left - 12 - ui::CalcTextSize(label).x, origin.y}, skin.cream, label);
+    draw->AddRectFilled({left, origin.y + 2}, {right, origin.y + height - 2}, skin.ink);
+    const float fill = roundf((right - left) * std::clamp(fraction, 0.f, 1.f));
+    if (fill > 0)
+        draw->AddRectFilled({left, origin.y + 2}, {left + fill, origin.y + height - 2},
+                            alert ? warning : skin.mint);
+    draw->AddText({right + 12, origin.y}, alert ? warning : skin.cream, value);
+    ui::Dummy({width, height});
+}
+
+void meters(const audio::TrackPlayer& music) {
     constexpr auto limit = audio::Bytebeat::memoryLimit;
+    constexpr int budget = audio::Bytebeat::budgetMs;
     const auto used = music.memory_used();
-    const float fraction = float(used) / limit;
-    char label[64];
-    std::snprintf(label, sizeof(label), "%zu / %zu KiB", (used + 1023) / 1024, limit / 1024);
-    ui::TextUnformatted("Mem");
-    ui::SameLine();
-    const bool alert = fraction >= 0.85f || !music.error().empty();
-    ui::PushStyleColor(ImGuiCol_PlotHistogram, alert ? warning : skin.mint);
-    ui::ProgressBar(fraction, {ui::GetContentRegionAvail().x - 202, 16}, "");
-    ui::PopStyleColor();
-    ui::SameLine();
-    ui::TextColored(ImColor(alert ? warning : skin.cream), "%s", label);
+    char value[64];
+    std::snprintf(value, sizeof(value), "%zu / %zu KiB", (used + 1023) / 1024, limit / 1024);
+    meter("Mem", float(used) / limit, value, music.error().find("memory") != std::string::npos);
+    std::snprintf(value, sizeof(value), "%.2f / %d ms", music.block_ms(), budget);
+    meter("CPU", music.block_ms() / budget, value);
 }
 
 void waveform(const audio::TrackPlayer& music, float height) {
@@ -77,10 +92,11 @@ void Editor::track_controls(audio::Track& track) {
 
     ui::Dummy({0, 4});
     ui::TextColored(ImColor(skin.mint), "Expression");
-    ui::SameLine();
-    ui::TextColored(ImColor(skin.muted), "  t = sample index    rate = Hz    PI = 3.14159...");
-    float remaining = std::max(248.f, ui::GetContentRegionAvail().y - 126);
-    changed |= ui::InputTextMultiline("##expression", &track.source, {-1, remaining * 0.55f},
+    const float gap = ui::GetStyle().ItemSpacing.y;
+    const float reserved = 2 * ui::GetTextLineHeight() + ui::GetFrameHeight() + 4 * gap;
+    const float remaining = std::max(160.f, ui::GetContentRegionAvail().y - reserved);
+    const float waveHeight = std::clamp(roundf(remaining * 0.34f), 64.f, 150.f);
+    changed |= ui::InputTextMultiline("##expression", &track.source, {-1, remaining - waveHeight},
                                       flags | ImGuiInputTextFlags_WordWrap);
     if (changed || refreshTrack) {
         refreshTrack = false;
@@ -100,15 +116,38 @@ void Editor::track_controls(audio::Track& track) {
         }
     }
 
-    waveform(*music, remaining * 0.45f);
-    memory_meter(*music);
+    waveform(*music, waveHeight);
+    meters(*music);
+
+    constexpr float seekWidth = 170;
+    const float seekX = width - seekWidth - ui::CalcTextSize("t =").x - ui::GetStyle().ItemSpacing.x;
+    const auto& error = trackError.empty() ? music->error() : trackError;
+    ui::AlignTextToFramePadding();
+    ui::PushTextWrapPos(seekX - 12);
+    ui::TextColored(ImColor(warning), "%s", error.empty() ? status.c_str() : error.c_str());
+    ui::PopTextWrapPos();
+    ui::SameLine(seekX);
+    ui::TextUnformatted("t =");
+    ui::SameLine();
+    if (music->playing())
+        seek = music->position();
+    ui::SetNextItemWidth(seekWidth);
+    const auto seekFlags = music->playing() ? ImGuiInputTextFlags_ReadOnly : ImGuiInputTextFlags_None;
+    if (ui::InputScalar("##seek", ImGuiDataType_U64, &seek, nullptr, nullptr, nullptr, seekFlags))
+        music->stop();
+}
+
+void Editor::playback_controls(const audio::Track& track, float width, float footer) {
+    constexpr float buttonWidth = 100;
+    const float controlsWidth = 3 * buttonWidth + 2 * ui::GetStyle().ItemSpacing.x;
+    ui::SetCursorScreenPos({roundf((width - controlsWidth) / 2), footer});
     auto play = [&](uint64_t t) {
         seek = t;
         if (!music->play(track, t))
             status = "Audio device unavailable.";
     };
     ui::BeginDisabled(!trackError.empty() && !music->active());
-    if (ui::Button(music->playing() ? "Pause" : "Play", {90, 34})) {
+    if (ui::Button(music->playing() ? "Pause" : "Play", {buttonWidth, buttonHeight})) {
         if (music->active())
             music->pause(music->playing());
         else
@@ -116,28 +155,15 @@ void Editor::track_controls(audio::Track& track) {
     }
     ui::EndDisabled();
     ui::SameLine();
-    if (ui::Button("Stop", {90, 34})) {
+    if (ui::Button("Stop", {buttonWidth, buttonHeight})) {
         music->stop();
         seek = 0;
     }
     ui::SameLine();
     ui::BeginDisabled(!trackError.empty());
-    if (ui::Button("Restart", {100, 34}))
+    if (ui::Button("Restart", {buttonWidth, buttonHeight}))
         play(0);
     ui::EndDisabled();
-    ui::SameLine();
-    ui::TextUnformatted(" t = ");
-    ui::SameLine();
-    if (music->playing()) {
-        seek = music->position();
-        ui::TextColored(ImColor(skin.gold), "%llu", (unsigned long long)seek);
-    } else {
-        ui::SetNextItemWidth(170);
-        if (ui::InputScalar("##seek", ImGuiDataType_U64, &seek) && music->active())
-            music->stop();
-    }
-    const auto& error = trackError.empty() ? music->error() : trackError;
-    ui::TextColored(ImColor(warning), "%s", error.c_str());
 }
 
 int Editor::first_track() const {
@@ -150,6 +176,9 @@ int Editor::first_track() const {
 void Editor::sequencer() {
     const auto size = ui::GetIO().DisplaySize;
     const float side = std::min(280.f, size.x * 0.26f);
+    const float bottom = size.y - 76;
+    const float footer = bottom + 20;
+    const float manageHeight = 3 * buttonHeight + 2 * ui::GetStyle().ItemSpacing.y;
     auto& tracks = draft.tracks;
     ui::BeginDisabled(applyingTracks);
     auto select_track = [&](int id) {
@@ -163,10 +192,8 @@ void Editor::sequencer() {
 
     ui::SetCursorScreenPos({24, 20});
     ui::TextColored(ImColor(skin.gold), "Sequencer");
-    ui::SameLine(side + 18);
-    ui::TextColored(ImColor(music_ui::defaultTrackColor), "Orange tracks are read-only defaults. Duplicate to edit.");
     ui::SetCursorScreenPos({24, 66});
-    ui::BeginChild("tracks", {side - 36, size.y - 288});
+    ui::BeginChild("tracks", {side - 36, bottom - manageHeight - 78});
     ui::TextColored(ImColor(skin.mint), "Tracks");
     auto list = [&](const LevelSet::Tracks& bank) {
         for (const auto& [id, track] : bank) {
@@ -184,14 +211,14 @@ void Editor::sequencer() {
     ui::PopStyleColor();
     list(tracks);
     ui::EndChild();
-    ui::SetCursorScreenPos({24, size.y - 210});
-    ui::BeginChild("manage", {side - 36, 124});
-    bool create = ui::Button("New track", {-1, 34});
+    ui::SetCursorScreenPos({24, bottom - manageHeight});
+    ui::BeginChild("manage", {side - 36, manageHeight});
+    bool create = ui::Button("New track", {-1, buttonHeight});
     ui::BeginDisabled(selectedTrack < 0);
-    bool duplicate = ui::Button("Duplicate", {-1, 34});
+    bool duplicate = ui::Button("Duplicate", {-1, buttonHeight});
     ui::EndDisabled();
     ui::BeginDisabled(selectedTrack < 0 || selectedTrack >= LevelSet::defaultBase);
-    bool remove = ui::Button("Delete", {-1, 34});
+    bool remove = ui::Button("Delete", {-1, buttonHeight});
     ui::EndDisabled();
     if (create || duplicate) {
         int id = 0;
@@ -217,32 +244,38 @@ void Editor::sequencer() {
     }
     ui::EndChild();
 
-    ui::GetWindowDrawList()->AddRectFilled({side, 48}, {size.x - 20, size.y - 76}, skin.panel);
+    audio::Track* selected = nullptr;
+    if (selectedTrack >= LevelSet::defaultBase) {
+        ui::SetCursorScreenPos({side + 18, 20});
+        ui::TextColored(ImColor(music_ui::defaultTrackColor),
+                        "Orange tracks are read-only defaults. Duplicate to edit.");
+        if (refreshTrack)
+            defaultPreview = *draft.track(selectedTrack);
+        selected = &defaultPreview;
+    } else if (selectedTrack >= 0) {
+        selected = &tracks.at(selectedTrack);
+    }
+
+    ui::GetWindowDrawList()->AddRectFilled({side, 48}, {size.x - 20, bottom}, skin.panel);
     ui::SetCursorScreenPos({side + 18, 66});
-    ui::BeginChild("composition", {size.x - side - 56, size.y - 154});
-    if (selectedTrack < 0) {
-        ui::TextWrapped("Choose New track to start with a Bytebeat expression. Assign music to each level in Settings.");
-    } else {
+    ui::BeginChild("composition", {size.x - side - 56, bottom - 84});
+    if (selected) {
         ui::PushID(selectedTrack);
-        if (selectedTrack >= LevelSet::defaultBase) {
-            if (refreshTrack)
-                defaultPreview = *draft.track(selectedTrack);
-            track_controls(defaultPreview);
-        } else {
-            track_controls(tracks.at(selectedTrack));
-        }
+        track_controls(*selected);
         ui::PopID();
+    } else {
+        ui::TextWrapped("Choose New track to start with a Bytebeat expression. Assign music to each level in Settings.");
     }
     ui::EndChild();
 
-    ui::SetCursorScreenPos({24, size.y - 56});
-    bool cancel = ui::Button("Cancel", {116, 34}) || IsKeyPressed(KEY_ESCAPE);
-    ui::SameLine();
-    ui::TextColored(ImColor(skin.gold), "%s", status.c_str());
-    ui::SetCursorScreenPos({size.x - 164, size.y - 56});
+    ui::SetCursorScreenPos({24, footer});
+    bool cancel = ui::Button("Cancel", {116, buttonHeight}) || IsKeyPressed(KEY_ESCAPE);
+    if (selected)
+        playback_controls(*selected, size.x, footer);
+    ui::SetCursorScreenPos({size.x - 164, footer});
     ui::PushStyleColor(ImGuiCol_Button, skin.gold);
     ui::PushStyleColor(ImGuiCol_Text, skin.navy);
-    bool apply = ui::Button(applyingTracks ? "Checking..." : "Apply", {144, 34});
+    bool apply = ui::Button(applyingTracks ? "Checking..." : "Apply", {144, buttonHeight});
     ui::PopStyleColor(2);
     ui::EndDisabled();
     if (apply) {

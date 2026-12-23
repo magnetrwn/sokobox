@@ -76,6 +76,8 @@ TRACK_EXPRESSION = notes=[0,3,7,10], n=notes[(t>>12)&3], sin(2*PI*220*pow(2,n/12
   allocation can trigger an error even when current usage is low.
   A track also has a 512 KiB stack limit, a 16 KiB source limit and a
   cooperative 50 ms execution budget per block of up to 2048 samples.
+  The **CPU** bar shows elapsed QuickJS execution time for the latest
+  preview block as a share of that budget. Both meters warn at 85% usage.
   A dedicated desktop worker compiles tracks and generates audio ahead of
   playback. It queues up to four blocks and primes three before starting.
   For uninterrupted playback, generation must average under 42.7 ms per

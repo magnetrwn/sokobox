@@ -23,6 +23,7 @@ class Bytebeat {
     uint64_t cursor;
 
   public:
+    static constexpr int budgetMs = 50;
     static constexpr size_t memoryLimit = 8 * 1024 * 1024;
     static constexpr size_t blockSize = 2048;
 
@@ -30,6 +31,7 @@ class Bytebeat {
     ~Bytebeat();
     void render(float* samples, size_t count);
     size_t memory_used() const;
+    float block_ms() const;
     uint64_t position() const { return cursor; }
 };
 } // namespace audio
