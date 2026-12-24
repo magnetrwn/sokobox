@@ -5,7 +5,7 @@ class MusicChannel {
     paused = false;
     error = '';
 
-    play(track, volume) {
+    play(track, volume, fadeMs, smoothMs) {
         this.stop();
         try {
             if (!this.context) {
@@ -13,6 +13,10 @@ class MusicChannel {
                 this.gain = this.context.createGain();
                 this.gain.connect(this.context.destination);
             }
+            this.fadeMs = fadeMs;
+            this.smoothMs = smoothMs;
+            this.gain.gain.cancelScheduledValues(0);
+            this.gain.gain.value = 0;
             this.volume(volume);
             this.synth = createSynth(track, block => this.enqueue(block, track.size), message => this.fail(message));
             this.pending = true;
@@ -23,24 +27,59 @@ class MusicChannel {
     }
 
     resume() {
+        clearTimeout(this.suspendTimer);
         if (this.synth && !this.paused)
             this.context.resume().catch(() => this.fail('Could not resume browser audio'));
     }
 
+    // Use short linear segments for smoothstep so a new request can
+    // interrupt a ramp at its current gain without a discontinuity.
+    ramp(to, ms) {
+        const gain = this.gain.gain;
+        const now = this.context.currentTime;
+        const from = gain.value;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(from, now);
+        for (let i = 1; i <= 32; ++i) {
+            const t = i / 32;
+            gain.linearRampToValueAtTime(from + (to - from) * t * t * (3 - 2 * t), now + t * ms / 1000);
+        }
+        this.rampEnd = now + ms / 1000;
+    }
+
     volume(percent) {
-        if (this.gain) this.gain.gain.value = Math.max(0, Math.min(1, percent / 100));
+        this.level = Math.max(0, Math.min(1, percent / 100));
+        if (this.started) this.ramp(this.level, this.fading ? this.fadeMs : this.smoothMs);
+        this.fading = false;
+    }
+
+    fadeOut() {
+        this.fading = true;
+        if (this.started) this.ramp(0, this.fadeMs);
+    }
+
+    quiet() {
+        return !this.started || this.context.state !== 'running' || this.context.currentTime >= this.rampEnd;
+    }
+
+    suspendAfterDrain() {
+        // currentTime is the render clock. Suspending immediately can discard
+        // the tail still queued at the device, especially in Firefox.
+        clearTimeout(this.suspendTimer);
+        const latency = (this.context.baseLatency || 0) + (this.context.outputLatency || 0);
+        this.suspendTimer = setTimeout(() => this.context.suspend(), Math.max(50, latency * 1000 + 10));
     }
 
     pause(value) {
         this.paused = value;
-        if (value) this.context?.suspend();
+        if (value) this.suspendAfterDrain();
         else this.resume();
     }
 
     stop() {
         if (this.synth) {
             this.synth.close();
-            this.context.suspend();
+            this.suspendAfterDrain();
         }
         this.synth = null;
         for (const block of this.queue) {
@@ -49,7 +88,7 @@ class MusicChannel {
             block.node.stop();
         }
         this.queue = [];
-        this.paused = this.pending = false;
+        this.started = this.fading = this.paused = this.pending = false;
         this.error = '';
     }
 
@@ -81,6 +120,12 @@ class MusicChannel {
         const last = this.queue.at(-1);
         this.queue.push(block);
         if (last?.node || this.queue.length >= 3) {
+            // Worker startup can take longer than the fade. Anchor the
+            // envelope to the first scheduled samples instead of play().
+            if (!this.started) {
+                this.started = true;
+                if (!this.paused) this.ramp(this.level, this.fadeMs);
+            }
             let when = Math.max(last?.end || 0, ctx.currentTime);
             for (const item of this.queue) {
                 if (item.node) continue;

@@ -5,7 +5,26 @@
 
 namespace audio {
 // Native builds stream through raylib. The browser owns its Web Audio queue.
+inline constexpr unsigned backgroundFadeMs = 125, shortFadeMs = 15;
+
 class TrackPlayer {
+    enum class State { Idle, Live, Fading, Suspended };
+    State state = State::Idle;
+    struct Pending {
+        Track track;
+        uint64_t start = 0;
+    };
+    std::optional<Pending> pending;
+    int percent = 0;
+    bool start_stream(const Track& track, uint64_t start);
+    void halt();
+    void suspend(bool value);
+    void set_gain(int value);
+    void fade_out();
+    bool quiet() const;
+    void pump();
+    friend class AudioManager;
+    bool audible() const { return state == State::Live || state == State::Fading; }
 #ifdef __EMSCRIPTEN__
     int buffered = 0;
 #else
@@ -39,13 +58,13 @@ class TrackPlayer {
     float block_ms() const { return status.blockMs; }
     size_t memory_used() const { return status.used; }
     const std::string& error() const { return status.error; }
-    void update();
+    void update(bool wait = false);
     void stop();
     void pause(bool value);
     void volume(int percent);
     bool active() const { return requested; }
     bool playing() const { return active() && !paused; }
-    uint64_t position() const { return block.start; }
+    uint64_t position() const { return pending ? pending->start : block.start; }
     const auto& waveform() const { return block.samples; }
 };
 

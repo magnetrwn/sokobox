@@ -30,6 +30,9 @@ For gameplay, editor tests and replays, the first available choice wins.
 **No track** at level or levelset scope inherits the next setting. Choosing
 **No track** globally silences menus, the editor and levels without their own
 music. Choosing the same song across scenes preserves the playback position.
+When the song changes, the current track fades out over 125 ms. Once it
+reaches silence, the new track starts buffering and fades in over 125 ms.
+Sequencer previews and volume adjustments use shorter 15 ms fades.
 
 **Options → Audio** saves `MUSIC_ENABLED` and `SFX_ENABLED` under
 `[Settings.Audio]`. Both default to `true`. Turning Music off silences all

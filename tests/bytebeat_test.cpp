@@ -1,3 +1,4 @@
+#include "../src/audio/streamoutput.hpp"
 #include "../src/audio/synthworker.hpp"
 #include <chrono>
 #include <cstdio>
@@ -34,6 +35,36 @@ static void wait_for(Predicate ready) {
             throw std::runtime_error("Worker timed out");
         std::this_thread::sleep_for(milliseconds(1));
     }
+}
+
+static void test_fades() {
+    StreamOutput output;
+    std::array<float, Bytebeat::blockSize> input;
+    input.fill(1);
+    auto render = [&](unsigned count) {
+        std::array<float, 3000> samples{};
+        for (unsigned i = 0; i < count; i += 256) {
+            while (!output.full()) output.push(input);
+            output.render(samples.data() + i, std::min(256u, count - i), 125, 15);
+        }
+        return samples[count - 1];
+    };
+
+    output.volume(100);
+    check(render(3000) == 0.5f);
+    check(render(3000) == 1);
+    output.fade();
+    check(render(3000) == 0.5f && !output.quiet());
+    output.volume(100); // Resume halfway through a pause.
+    check(render(1) >= 0.5f && render(1) < 0.501f);
+    render(2998);
+    check(render(3000) == 1);
+    output.volume(50);
+    check(render(360) == 0.75f && render(360) == 0.5f);
+    output.fade();
+    check(render(3000) == 0.25f && render(2999) > 0 && !output.quiet());
+    check(render(1) == 0 && output.quiet());
+    check(render(3000) == 0);
 }
 
 static void test_worker() {
@@ -163,6 +194,7 @@ int main() {
     try {
         run_tests();
         test_worker();
+        test_fades();
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Bytebeat test failed: %s\n", e.what());
         return 1;
