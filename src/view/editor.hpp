@@ -52,9 +52,11 @@ class Editor {
     void track_controls(audio::Track& track);
     void playback_controls(const audio::Track& track, float width, float footer);
     audio::Track defaultPreview;
-    int selectedTrack = -1;
+    int selectedTrack = -1, savedDefault = -1;
     uint64_t seek = 0;
-    bool refreshTrack = false, applyingTracks = false;
+    enum class TrackAction { None, Apply, MakeDefault };
+    TrackAction pendingTrackAction = TrackAction::None;
+    bool refreshTrack = false, scrollToTrack = false;
     std::string trackError;
     void picker();
     void reset_view();

@@ -278,25 +278,8 @@ void Editor::save(const std::string& root) {
     header["LEVELSET_COUNT"] = std::to_string(boards.size());
     if (set.music >= 0)
         header["LEVELSET_TRACK"] = LevelSet::track_reference(set.music);
-    for (const auto& [id, track] : set.tracks) {
-        auto& section = ini.sections["Set.Tracks." + std::to_string(id)];
-        section["TRACK_NAME"] = checked(track.name);
-        section["TRACK_AUTHOR"] = track.author;
-        section["TRACK_DESCRIPTION"] = track.description;
-        section["TRACK_MODE"] = track.mode == audio::Mode::Float ? "float" :
-                                track.mode == audio::Mode::Signed ? "signed" : "unsigned";
-        section["TRACK_SAMPLE_RATE"] = std::to_string(track.rate);
-        section["TRACK_VOLUME"] = std::to_string(track.volume);
-        auto& text = section["TRACK_EXPRESSION"];
-        for (char ch : track.source) {
-            if (ch == '\n')
-                text += "\\n";
-            else if (ch == '\\')
-                text += "\\\\";
-            else if (ch != '\r')
-                text += ch;
-        }
-    }
+    for (const auto& [id, track] : set.tracks)
+        ini.sections["Set.Tracks." + std::to_string(id)] = LevelSet::track_fields(track);
     std::vector<std::string> files;
     bool drafts = false;
 

@@ -41,6 +41,12 @@ preview the expression, or edit `t` while stopped or paused to start at a
 specific sample. **Apply** keeps the tracks in the editor. Choose a track
 in **Settings → Music track** for each level, apply, then **Save** the set.
 
+**Make Default** immediately copies the selected editable draft to the next
+`[Set.Tracks.#]` section in the running game's `sokobox.ini`. The levelset
+copy stays selected and editable. Cancel leaves the new default intact.
+The background music selection stays unchanged. On the web the copy is
+stored in this browser's settings.
+
 Orange tracks come from `[Set.Tracks.#]` sections in `sokobox.ini`. They
 are read-only in the Sequencer. Pick one directly in Settings to use
 `LEVEL_TRACK=default:0` for default track 0, or duplicate it to embed an

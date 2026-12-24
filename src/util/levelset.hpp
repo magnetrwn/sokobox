@@ -23,7 +23,9 @@ struct LevelSet {
     int music = -1;
     // Local IDs have at most nine digits. Reserve a separate range for sokobox.ini.
     static constexpr int defaultBase = 1000000000;
+    static std::map<std::string, std::string> track_fields(const audio::Track& track);
     static const Tracks& default_tracks();
+    static int append_default_track(const audio::Track& track);
     static int global_track();
     static std::string track_reference(int id);
     static const audio::Track* default_track(int id);

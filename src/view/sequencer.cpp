@@ -115,7 +115,7 @@ void Editor::track_controls(audio::Track& track) {
             music->stop();
         music->validate({{selectedTrack, track}});
     }
-    if (!applyingTracks) {
+    if (pendingTrackAction == TrackAction::None) {
         if (auto result = music->validation()) {
             trackError = result->error;
             if (trackError.empty() && music->active()) {
@@ -196,13 +196,14 @@ void Editor::sequencer() {
     const float side = std::min(280.f, size.x * 0.26f);
     const float bottom = size.y - 76;
     const float footer = bottom + 20;
-    const float manageHeight = 3 * buttonHeight + 2 * ui::GetStyle().ItemSpacing.y;
+    const float manageHeight = 4 * buttonHeight + 3 * ui::GetStyle().ItemSpacing.y;
     auto& tracks = draft.tracks;
-    ui::BeginDisabled(applyingTracks);
+    ui::BeginDisabled(pendingTrackAction != TrackAction::None);
     auto select_track = [&](int id) {
         music->stop();
         seek = 0;
         selectedTrack = id;
+        savedDefault = -1;
         refreshTrack = true;
         trackError.clear();
         status.clear();
@@ -219,6 +220,8 @@ void Editor::sequencer() {
             if (ui::Selectable(track.name.empty() ? "(untitled)" : track.name.c_str(), id == selectedTrack,
                                0, {0, 34}))
                 select_track(id);
+            if (id == selectedTrack && scrollToTrack)
+                ui::SetScrollHereY();
             if (ui::IsItemHovered())
                 ui::SetTooltip("%s\n%s", track.name.c_str(), track.author.c_str());
             ui::PopID();
@@ -228,6 +231,7 @@ void Editor::sequencer() {
     list(LevelSet::default_tracks());
     ui::PopStyleColor();
     list(tracks);
+    scrollToTrack = false;
     ui::EndChild();
     ui::SetCursorScreenPos({24, bottom - manageHeight});
     ui::BeginChild("manage", {side - 36, manageHeight});
@@ -236,6 +240,10 @@ void Editor::sequencer() {
     bool duplicate = ui::Button("Duplicate", {-1, buttonHeight});
     ui::EndDisabled();
     ui::BeginDisabled(selectedTrack < 0 || selectedTrack >= LevelSet::defaultBase);
+    bool makeDefault = ui::Button(pendingTrackAction == TrackAction::MakeDefault ? "Checking..." : "Make Default",
+                                  {-1, buttonHeight});
+    if (ui::IsItemHovered())
+        ui::SetTooltip("Save a read-only copy in sokobox.ini immediately.");
     bool remove = ui::Button("Delete", {-1, buttonHeight});
     ui::EndDisabled();
     if (create || duplicate) {
@@ -250,6 +258,7 @@ void Editor::sequencer() {
             next.name = "Track " + std::to_string(id + 1);
         }
         select_track(id);
+        scrollToTrack = true;
     }
     if (remove) {
         if (draft.music == selectedTrack)
@@ -272,6 +281,10 @@ void Editor::sequencer() {
         selected = &defaultPreview;
     } else if (selectedTrack >= 0) {
         selected = &tracks.at(selectedTrack);
+        if (savedDefault >= 0) {
+            ui::SetCursorScreenPos({side + 18, 20});
+            ui::TextColored(ImColor(skin.mint), "Saved a copy as Set.Tracks.%d in sokobox.ini.", savedDefault);
+        }
     }
 
     ui::GetWindowDrawList()->AddRectFilled({side, 48}, {size.x - 20, bottom}, skin.panel);
@@ -293,10 +306,14 @@ void Editor::sequencer() {
     ui::SetCursorScreenPos({size.x - 164, footer});
     ui::PushStyleColor(ImGuiCol_Button, skin.gold);
     ui::PushStyleColor(ImGuiCol_Text, skin.navy);
-    bool apply = ui::Button(applyingTracks ? "Checking..." : "Apply", {144, buttonHeight});
+    bool apply = ui::Button(pendingTrackAction == TrackAction::Apply ? "Checking..." : "Apply", {144, buttonHeight});
     ui::PopStyleColor(2);
     ui::EndDisabled();
-    if (apply) {
+    if (makeDefault) {
+        savedDefault = -1;
+        music->validate({{selectedTrack, *selected}});
+        pendingTrackAction = TrackAction::MakeDefault;
+    } else if (apply) {
         for (const auto& [id, track] : tracks) {
             if (track.name.find_first_not_of(" \t") == std::string::npos) {
                 select_track(id);
@@ -306,18 +323,29 @@ void Editor::sequencer() {
         }
         if (!tracks.empty()) {
             music->validate(tracks);
-            applyingTracks = true;
+            pendingTrackAction = TrackAction::Apply;
         }
     }
-    if (applyingTracks) {
+    if (pendingTrackAction != TrackAction::None) {
         auto result = music->validation();
         if (!result)
             return;
-        applyingTracks = false;
+        const auto action = pendingTrackAction;
+        pendingTrackAction = TrackAction::None;
         if (!result->error.empty()) {
             select_track(result->id);
             refreshTrack = false;
             trackError = result->error;
+            return;
+        }
+        if (action == TrackAction::MakeDefault) {
+            try {
+                savedDefault = LevelSet::append_default_track(*selected);
+                status.clear();
+                scrollToTrack = true;
+            } catch (const std::runtime_error& error) {
+                status = error.what();
+            }
             return;
         }
         apply = true;

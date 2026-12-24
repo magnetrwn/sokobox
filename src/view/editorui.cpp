@@ -441,7 +441,8 @@ Editor::Action Editor::draw() {
         selectedTrack = draft.track(level().track) ? level().track : draft.music;
         if (!draft.track(selectedTrack))
             selectedTrack = first_track();
-        refreshTrack = true;
+        savedDefault = -1;
+        scrollToTrack = refreshTrack = true;
         trackError.clear();
         seek = 0;
         page = Page::Sequencer;

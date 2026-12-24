@@ -67,26 +67,89 @@ LevelSet::Tracks read_tracks(const inipp::Ini<char>& ini, int base) {
     }
     return tracks;
 }
-} // namespace
 
-const LevelSet::Tracks& LevelSet::default_tracks() {
-    static const Tracks defaults = [] {
+LevelSet::Tracks load_defaults() {
+    inipp::Ini<char> ini;
+    std::ifstream input(SETTINGS_FILE);
+    ini.parse(input);
 #ifdef __EMSCRIPTEN__
-        // Existing IDBFS preferences predate music. Always use this build's library.
-        std::ifstream input("/sokobox.ini");
+    // IDBFS may contain an older snapshot of the shipped library. Keep only
+    // user additions from that snapshot and take bundled songs from this build.
+    inipp::Ini<char> bundled;
+    std::ifstream package("/sokobox.ini");
+    bundled.parse(package);
+    for (const auto& [key, section] : ini.sections)
+        if (section.count("TRACK_LOCAL"))
+            bundled.sections[key] = section;
+    return read_tracks(bundled, LevelSet::defaultBase);
 #else
-        std::ifstream input(SETTINGS_FILE);
+    return read_tracks(ini, LevelSet::defaultBase);
 #endif
-        inipp::Ini<char> ini;
-        ini.parse(input);
+}
+
+LevelSet::Tracks& default_library() {
+    static LevelSet::Tracks defaults = [] {
         try {
-            return read_tracks(ini, defaultBase);
+            return load_defaults();
         } catch (const std::runtime_error& e) {
             TraceLog(LOG_WARNING, "Ignoring default music library: %s", e.what());
-            return Tracks{};
+            return LevelSet::Tracks{};
         }
     }();
     return defaults;
+}
+} // namespace
+
+util::ConfigValues LevelSet::track_fields(const audio::Track& track) {
+    util::ConfigValues section;
+    const auto first = track.name.find_first_not_of(" \t");
+    if (first == std::string::npos || track.name.find_first_of("\r\n") != std::string::npos)
+        throw std::runtime_error("Enter a track name.");
+    section["TRACK_NAME"] = track.name.substr(first, track.name.find_last_not_of(" \t") - first + 1);
+    section["TRACK_AUTHOR"] = track.author;
+    section["TRACK_DESCRIPTION"] = track.description;
+    section["TRACK_MODE"] = track.mode == audio::Mode::Float ? "float" :
+                            track.mode == audio::Mode::Signed ? "signed" : "unsigned";
+    section["TRACK_SAMPLE_RATE"] = std::to_string(track.rate);
+    section["TRACK_VOLUME"] = std::to_string(track.volume);
+    auto& text = section["TRACK_EXPRESSION"];
+    for (char ch : track.source) {
+        if (ch == '\n')
+            text += "\\n";
+        else if (ch == '\\')
+            text += "\\\\";
+        else if (ch != '\r')
+            text += ch;
+    }
+    return section;
+}
+
+const LevelSet::Tracks& LevelSet::default_tracks() {
+    return default_library();
+}
+
+int LevelSet::append_default_track(const audio::Track& track) {
+    auto fields = track_fields(track);
+    // Re-read the file in case another track was added while the editor was open.
+    std::ifstream input(SETTINGS_FILE);
+    inipp::Ini<char> ini;
+    ini.parse(input);
+    input.close();
+    auto stored = read_tracks(ini, defaultBase);
+    const auto& library = default_tracks();
+    int next = stored.empty() ? defaultBase : stored.rbegin()->first + 1;
+    if (!library.empty())
+        next = std::max(next, library.rbegin()->first + 1);
+    const int index = next - defaultBase;
+    if (index >= defaultBase)
+        throw std::runtime_error("No default track IDs available.");
+#ifdef __EMSCRIPTEN__
+    fields["TRACK_LOCAL"] = "true";
+#endif
+    if (!util::save_settings("Set.Tracks." + std::to_string(index), std::move(fields)))
+        throw std::runtime_error("Could not save the track to sokobox.ini.");
+    default_library().emplace(next, track);
+    return index;
 }
 
 std::string LevelSet::track_reference(int id) {
