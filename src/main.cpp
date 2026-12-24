@@ -254,6 +254,7 @@ struct Game {
                     if (ui.testing) info.valid = true;
                     puzzle = std::make_unique<Puzzle>(info, isometric, merged, ui.testing ? &editor.board() : nullptr);
                     puzzle->player.layout = ui.layout;
+                    puzzle->stepMode = ui.stepMode;
                     start_music(ui.testing ? editor.set : library.sets.at(ui.setIndex), info);
                 }
                 ui.error.clear();

@@ -22,6 +22,7 @@ class GameUI {
     Screen screen = Screen::Main;
     int globalTrack = -1;
     bool musicEnabled = true, sfxEnabled = true;
+    StepMode stepMode = StepMode::Single;
     MovementLayout layout = MovementLayout::WASD;
     ReplayLibrary replays;
     usize replayIndex = 0;

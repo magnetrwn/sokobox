@@ -43,9 +43,15 @@ static void compare(World& world, RenderTexture2D target) {
     UnloadImage(cached);
 }
 
+static void tap(Puzzle& game, bool running = false) {
+    pressed = direction;
+    game.input(running);
+    pressed = KEY_NULL;
+}
+
 static void move(Puzzle& game, int key) {
     direction = key;
-    game.input();
+    tap(game);
     check(game.world.is_player_moving(), "Unexpected blocked move");
     for (int i = 0; i < 270 && (game.world.is_player_moving() || game.world.is_tile_moving()); ++i)
         game.tick();
@@ -102,8 +108,9 @@ static void test_replays(IsometricView& iso, MergedTexture& merged, const std::s
     Puzzle game(level, iso, merged);
     constexpr double tick = .0375;
     auto frame = [&](int key, double dt, bool sprint = false) {
-        direction = key;
+        direction = pressed = key;
         game.advance(dt, tick, sprint);
+        pressed = KEY_NULL;
     };
     frame(KEY_NULL, .5);
     frame(KEY_S, tick * 2);
@@ -128,6 +135,7 @@ static void test_replays(IsometricView& iso, MergedTexture& merged, const std::s
     check(library.entries.size() == 2 && library.entries[0].info.moves == 8, "Missing replay metadata");
     for (double dt : {1./144, 1./30, .67, 10.}) {
         Puzzle watch(level, iso, merged, nullptr, Replay::read(file));
+        watch.stepMode = StepMode::Free;
         watch.player.layout = MovementLayout::WQAS;
         direction = KEY_A;
         for (int i = 0; i < 2000 && !watch.finished(); ++i)
@@ -170,6 +178,7 @@ static void test_replays(IsometricView& iso, MergedTexture& merged, const std::s
     }
     nitro.advance(.3, tick, false);
     direction = KEY_D;
+    nitro.stepMode = StepMode::Free;
     nitro.advance(.5, tick, true);
     Puzzle watch(editor.level(), iso, merged, &editor.board(), nitro.completed_replay("Test"));
     watch.advance(5., tick, false);
@@ -186,7 +195,7 @@ static void test_movement_layouts(IsometricView& iso, MergedTexture& merged) {
         check(game.player.get_x() == x && game.player.get_y() == y, "Incorrect movement layout");
     };
     direction = KEY_Q;
-    game.input();
+    tap(game);
     check(!game.moves, "Q moved the player under default WASD");
     step(KEY_A, 3, 3);
     step(KEY_W, 3, 2);
@@ -195,7 +204,7 @@ static void test_movement_layouts(IsometricView& iso, MergedTexture& merged) {
 
     game.player.layout = MovementLayout::WQAS;
     direction = KEY_D;
-    game.input();
+    tap(game);
     check(game.moves == 4, "D moved the player under WQAS");
     step(KEY_Q, 3, 3);
     step(KEY_W, 3, 2);
@@ -282,7 +291,7 @@ static void test_items(IsometricView& iso, MergedTexture& merged) {
     corner.paint(1, 1, 1);
     corner.paint(3, 3, 40);
     Puzzle edge(corner.level(), iso, merged, &corner.board());
-    direction = KEY_NULL;
+    direction = pressed = KEY_NULL;
     control = true;
     edge.advance(0, .04, false);
     control = false;
@@ -290,9 +299,9 @@ static void test_items(IsometricView& iso, MergedTexture& merged) {
     check(!edge.items[0] && edge.world.get(1, 1).empty() && !edge.moves, "Corner Nitro failed");
     edge.undo();
     check(edge.items[0] && !edge.moves && !edge.can_undo(), "Spawn Nitro undo underflowed");
-    direction = KEY_D;
+    direction = pressed = KEY_D;
     edge.advance(0, .04, false);
-    direction = KEY_NULL;
+    direction = pressed = KEY_NULL;
     control = true;
     edge.advance(0, .04, false);
     control = false;
@@ -355,7 +364,7 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
     }
     const auto coinFrame = trail.world.get(2, 1).anim_step[0];
     direction = KEY_D;
-    trail.input();
+    tap(trail);
     check(trail.world.get(2, 1).is_pickup() && !trail.progress(), "Pickup disappeared before arrival");
     for (usize i = 0; i < util::cfg_usize("Settings.Timing", "ACTION_STEPS"); ++i)
         trail.tick();
@@ -387,7 +396,7 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
     move(vault, KEY_S);
     move(vault, KEY_S);
     check(!vault.solved && !vault.progress() && vault.colors[0].open, "Gate counted as a pickup");
-    vault.input(); // The coin prevents pushing the crate off its shadow.
+    tap(vault); // The coin prevents pushing the crate off its shadow.
     check(!vault.world.is_player_moving() && vault.moves == 2 && vault.world.get(2, 5).is_pickup(),
           "Crate entered a pickup cell");
     for (int key : {KEY_A, KEY_S, KEY_S, KEY_D, KEY_D, KEY_W, KEY_W, KEY_D, KEY_D,
@@ -418,7 +427,7 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
     editor.paint(8, 2, first_gem_brush + 2);
     Puzzle blocked(editor.level(), iso, merged, &editor.board());
     direction = KEY_D;
-    blocked.input();
+    tap(blocked);
     check(!blocked.moves && blocked.world.get(6, 3).is_pickup(), "Blue gem failed to block push");
     for (int key : {KEY_W, KEY_D, KEY_D, KEY_S, KEY_W, KEY_A, KEY_A, KEY_S, KEY_D})
         move(blocked, key);
@@ -435,7 +444,7 @@ static void test_gems(IsometricView& iso, MergedTexture& merged) {
         editor.level().type = type;
         Puzzle game(editor.level(), iso, merged, &editor.board());
         direction = KEY_D;
-        game.input();
+        tap(game);
         check(!game.moves && !game.colors[0].active() && game.gems[1].total == 1,
               "Covered shadow accepted a push or lost its pickup");
         for (int key : {KEY_W, KEY_D, KEY_D, KEY_S})
@@ -519,11 +528,11 @@ static void test_undo(IsometricView& iso, MergedTexture& merged) {
     game.undo();
     check_start();
     direction = KEY_S;
-    game.input(true);
+    tap(game, true);
     game.tick();
     game.undo(); // Mid-push.
     check_start();
-    game.input(true);
+    tap(game, true);
     while (board.is_player_moving())
         game.tick();
     check(board.is_tile_moving(), "Expected an opening gate");
@@ -545,7 +554,7 @@ static void test_undo(IsometricView& iso, MergedTexture& merged) {
     Puzzle vault(set.levels[3], iso, merged);
     move(vault, KEY_S);
     move(vault, KEY_S);
-    vault.input(); // Blocked push into a coin.
+    tap(vault); // Blocked push into a coin.
     vault.undo();
     check(vault.moves == 1 && !vault.colors[0].open, "Blocked move consumed an undo");
     vault.expired = true;
@@ -722,6 +731,23 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     editor.paint(1, 2, 55);
     editor.paint(0, 6, 40); // Off-screen target keeps the puzzle active.
     Puzzle game(editor.level(), iso, merged, &editor.board());
+    Puzzle single(editor.level(), iso, merged, &editor.board());
+    direction = pressed = KEY_D;
+    single.advance(.5, .04, true);
+    pressed = KEY_NULL;
+    single.advance(.5, .04, true);
+    check(single.moves == 1 && single.player.get_x() == 2, "Single repeated a held press");
+    single.player.layout = MovementLayout::WQAS;
+    direction = pressed = KEY_S;
+    single.advance(.01, .04, false);
+    direction = pressed = KEY_A;
+    single.advance(.01, .04, false);
+    direction = pressed = KEY_NULL;
+    single.advance(.5, .04, false);
+    check(single.moves == 3 && single.player.get_x() == 3 && single.player.get_y() == 3,
+          "Single lost a quick turn during a step");
+
+    game.stepMode = StepMode::Free;
     auto pose = [&](float x, int frame) {
         Image actual = render(game.world, target);
         BeginTextureMode(target);
@@ -769,6 +795,7 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     // A held push must wait for the gate animation before starting another move.
     Puzzle gate(LevelSet::read("levels/test_demo_levels").levels[0], iso, merged);
     direction = KEY_S;
+    gate.stepMode = StepMode::Free;
     gate.advance(steps * tick / 2, tick, true);
     check(gate.moves == 1 && gate.world.is_tile_moving() && !gate.world.is_player_moving(),
           "Continuous movement skipped the gate animation");
@@ -952,16 +979,16 @@ static void test_robots(IsometricView& iso, MergedTexture& merged, const std::st
     auto target = LoadRenderTexture(512, 512);
     compare(room.world, target);
     direction = KEY_D;
-    room.input();
+    tap(room);
     room.tick();
     compare(room.world, target);
     UnloadRenderTexture(target);
     room.undo();
     check(room.world.get(0, 0).is_robot(1) && !room.world.is_tile_moving(), "Mid-step robot Undo failed");
     for (int key : {KEY_D, KEY_A, KEY_D}) {
-        direction = key;
+        direction = pressed = key;
         room.advance(0, .04, false);
-        direction = KEY_NULL;
+        direction = pressed = KEY_NULL;
         room.advance(.5, .04, false);
     }
     check(room.solved && room.world.get(3, 0).is_robot() && room.world.get(4, 0).is_walkable_movable_stack()
@@ -991,7 +1018,7 @@ static void test_robots(IsometricView& iso, MergedTexture& merged, const std::st
                   "Robot left the corner exit open");
             for (int key : {KEY_A, KEY_D, KEY_W, KEY_S}) {
                 direction = key;
-                trap.input();
+                tap(trap);
                 check(trap.moves == 1, "Player escaped a two-robot corner lock");
             }
         }
@@ -1023,7 +1050,7 @@ static void test_robots(IsometricView& iso, MergedTexture& merged, const std::st
         line.paint(x, 3, robot_brush);
     Puzzle train(line.level(), iso, merged, &line.board());
     direction = KEY_A;
-    train.input();
+    tap(train);
     check(!train.moves && !train.world.is_tile_moving(), "Opposing robot should block the turn");
     move(train, KEY_D);
     for (int x : {2, 3, 4})

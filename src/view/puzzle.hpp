@@ -2,6 +2,8 @@
 #include "actionmgr.hpp"
 #include "replay.hpp"
 
+enum class StepMode { Single, Free };
+
 struct Circuit {
     usize matched = 0, targets = 0, gates = 0, open = 0;
     bool active() const { return targets && matched == targets; }
@@ -43,6 +45,8 @@ class Puzzle {
     usize shadow_count = 0;
     int selection = no_selection, pending_item = -1;
     bool ctrl_held = false, wait_for_release = false;
+    int pending_direction = -1;
+    void apply_input(bool running);
     void select_item();
     void use_item(Item item);
     void use_nitro(usize x, usize y);
@@ -64,6 +68,7 @@ class Puzzle {
     const LevelInfo info;
     World world;
     ActionManager player;
+    StepMode stepMode = StepMode::Single;
     std::array<Circuit, 5> colors;
     std::array<GemCount, gem_types.size()> gems;
     GemCount pickups;

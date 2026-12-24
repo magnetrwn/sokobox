@@ -96,7 +96,7 @@ The workflow checks out the selected tag and publishes its ZIPs directly. It fai
 
 Each level of this game has a set goal of either collecting all the objects required, or placing all boxes in the correct shadow area spots on the map.
 
-Choose **WASD** (default) or **WQAS** in **Options**. With WQAS, **Q** and **W** move diagonally up-left and up-right, and **A** and **S** move down-left and down-right. Hold **Shift** to run. Walk into a crate to push it or onto an item to pick it up.
+Choose **WASD** (default) or **WQAS** in **Options**. With WQAS, **Q** and **W** move diagonally up-left and up-right, and **A** and **S** move down-left and down-right. **Steps** defaults to **Single**, which moves one tile per press. Choose **Free** to keep moving while a key is held. Hold **Shift** to run. Walk into a crate to push it or onto an item to pick it up.
 
 Dark gray **robots** close in on your destination each turn. A robot beside you follows into the tile you leave, while one already guarding an exit stays put. A blocked move costs no turn. Robots can push crates and other robots, but gems and items block them. Even a robot behind a wall will follow you as closely as it can. Try guiding one along a corridor to push a crate onto a shadow. In the editor, choose **Enemies → Robot** to place one on empty ground, a shadow or an open gate.
 

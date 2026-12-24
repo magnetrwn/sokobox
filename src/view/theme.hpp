@@ -9,12 +9,12 @@ struct HSV {
 
 // Reference colors for the dark button and the gold primary button.
 // Hue is in degrees, saturation and value are percentages.
-constexpr HSV defaultBase = {228, 55, 46};
-constexpr HSV defaultContrast = {40, 62, 100};
+constexpr HSV referenceBase = {228, 55, 46};
+constexpr HSV referenceContrast = {40, 62, 100};
 
 struct Settings {
-    HSV base = defaultBase;
-    HSV contrast = defaultContrast;
+    HSV base = {270, 55, 46};
+    HSV contrast = {257, 62, 100};
 };
 
 Settings load();
@@ -35,7 +35,7 @@ struct Palette {
     Settings settings;
     Tint base, contrast;
     explicit Palette(Settings colors)
-        : settings(colors), base(colors.base, defaultBase), contrast(colors.contrast, defaultContrast) {}
+        : settings(colors), base(colors.base, referenceBase), contrast(colors.contrast, referenceContrast) {}
 
     ImU32 ink = base(13, 17, 37), navy = base(19, 25, 48), panel = base(33, 40, 73);
     ImU32 button = base(55, 69, 117), hover = base(81, 104, 161);

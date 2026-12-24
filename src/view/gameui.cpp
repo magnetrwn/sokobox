@@ -80,23 +80,21 @@ bool button(const char* label, float x, float y, float w, float h, bool primary 
     return pressed;
 }
 
-void hue_slider(const char* label, float left, float track, int& hue, int reset) {
+void hue_slider(const char* label, float left, float track, float w, int& hue) {
     ui::PushID(label);
-    rect(left - 3, track - 3, 216, 30, skin.ink);
+    rect(left - 3, track - 3, w + 6, 30, skin.ink);
     for (int i = 0; i < 6; ++i) {
         ImU32 a = ImColor::HSV(i / 6.f, 0.6f, 0.74f);
         ImU32 b = ImColor::HSV((i + 1) / 6.f, 0.6f, 0.74f);
         ui::GetWindowDrawList()->AddRectFilledMultiColor(
-            {left + i * 35, track}, {left + (i + 1) * 35, track + 24}, a, b, b, a);
+            {left + i * w / 6, track}, {left + (i + 1) * w / 6, track + 24}, a, b, b, a);
     }
     ui::SetCursorScreenPos({left, track});
-    ui::SetNextItemWidth(210);
+    ui::SetNextItemWidth(w);
     for (auto slot : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive})
         ui::PushStyleColor(slot, IM_COL32_BLACK_TRANS);
     ui::SliderInt("##hue", &hue, 0, 359, "", ImGuiSliderFlags_NoInput);
     ui::PopStyleColor(3);
-    if (button("Reset", left + 230, track - 16, 90, 40))
-        hue = reset;
     text(left, track - 25, std::string(label) + "   " + std::to_string(hue) + "°", skin.cream);
     ui::PopID();
 }
@@ -375,6 +373,8 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     theme::apply(theme::load());
     if (util::cfg_string("Settings.Controls", "MOVEMENT", "WASD") == "WQAS")
         layout = MovementLayout::WQAS;
+    if (util::cfg_string("Settings.Controls", "STEPS", "Single") == "Free")
+        stepMode = StepMode::Free;
     globalTrack = LevelSet::global_track();
     musicEnabled = util::cfg_string("Settings.Audio", "MUSIC_ENABLED", "true") != "false";
     sfxEnabled = util::cfg_string("Settings.Audio", "SFX_ENABLED", "true") != "false";
@@ -436,26 +436,43 @@ Command GameUI::home() {
 }
 
 Command GameUI::options() {
-    const float x = width() / 2 - 214, y = height() / 2;
-    rect(x - 178, y - 214, 356, 155, skin.panel);
-    centered(x, y - 254, "Options", skin.gold, 32);
-    if (button(follow ? "Follow player   ON" : "Follow player   OFF", x - 160, y - 204, 320, 38))
+    constexpr float keyWidth = 396, gap = 32, pad = 20;
+    const float w = std::min(600.f, width() - keyWidth - gap - 2 * pad);
+    const float x = roundf((width() - w - gap - keyWidth) / 2);
+    const float top = roundf(height() / 2) - 232;
+    const float left = x + pad, inner = w - 2 * pad;
+    const float half = (inner - pad) / 2;
+    const float choice = (inner - 100 - pad) / 2;
+    const float first = left + 100, second = first + choice + pad;
+    centered(x + w / 2, top - 40, "Options", skin.gold, 32);
+    rect(x, top, w, 174, skin.panel);
+    if (button(follow ? "Follow player   ON" : "Follow player   OFF", left, top + 16, half, 36))
         follow = !follow;
-    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", x - 160, y - 155, 320, 38))
+    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", left + half + pad, top + 16, half, 36))
         stats = !stats;
-    text(x - 160, y - 96, "Move", skin.cream);
-    auto layout_button = [&](MovementLayout option, const char* name, float left) {
-        if (button(name, left, y - 106, 112, 36, layout == option) && layout != option) {
-            layout = option;
-            saveFailed = !util::save_settings("Settings.Controls", {{"MOVEMENT", name}});
+
+    auto select = [&](const char* key, auto& current, auto value, const char* name, float at, float y) {
+        if (button(name, at, y, choice, 36, current == value) && current != value) {
+            current = value;
+            saveFailed = !util::save_settings("Settings.Controls", {{key, name}});
         }
     };
-    layout_button(MovementLayout::WASD, "WASD", x - 80);
-    layout_button(MovementLayout::WQAS, "WQAS", x + 48);
-    rect(x - 178, y - 49, 356, 130, skin.panel);
+    text(left, top + 77, "Move", skin.cream);
+    select("MOVEMENT", layout, MovementLayout::WASD, "WASD", first, top + 68);
+    select("MOVEMENT", layout, MovementLayout::WQAS, "WQAS", second, top + 68);
+    text(left, top + 129, "Steps", skin.cream);
+    select("STEPS", stepMode, StepMode::Single, "Single", first, top + 120);
+    select("STEPS", stepMode, StepMode::Free, "Free", second, top + 120);
+
+    rect(x, top + 184, w, 104, skin.panel);
     auto colors = skin.settings;
-    hue_slider("Base hue", x - 160, y - 16, colors.base.hue, theme::defaultBase.hue);
-    hue_slider("Contrast hue", x - 160, y + 45, colors.contrast.hue, theme::defaultContrast.hue);
+    const float slider = (inner - 90 - 2 * pad) / 2;
+    hue_slider("Base hue", left, top + 236, slider, colors.base.hue);
+    hue_slider("Contrast hue", left + slider + pad, top + 236, slider, colors.contrast.hue);
+    if (button("Reset", left + inner - 90, top + 218, 90, 36)) {
+        colors.base.hue = theme::Settings{}.base.hue;
+        colors.contrast.hue = theme::Settings{}.contrast.hue;
+    }
     if (colors.base.hue != skin.settings.base.hue || colors.contrast.hue != skin.settings.contrast.hue) {
         theme::apply(colors);
         huesChanged = true;
@@ -464,20 +481,20 @@ Command GameUI::options() {
         saveFailed = !theme::save_hues(colors);
         huesChanged = false;
     }
-    keymap(width() / 2 + 194, y, layout);
-    rect(x - 178, y + 91, 356, 112, skin.panel);
-    text(x - 160, y + 111, "Audio", skin.cream);
+    keymap(x + w + gap + keyWidth / 2, top + 214, layout);
+    rect(x, top + 298, w, 148, skin.panel);
+    text(left, top + 327, "Audio", skin.cream);
     bool audioChanged = false;
-    auto toggle = [&](const char* label, bool& enabled, float left) {
-        if (button(label, left, y + 101, 112, 36, enabled)) {
+    auto toggle = [&](const char* label, bool& enabled, float at) {
+        if (button(label, at, top + 318, choice, 36, enabled)) {
             enabled = !enabled;
             audioChanged = true;
         }
     };
-    toggle("Music", musicEnabled, x - 80);
-    toggle("SFX", sfxEnabled, x + 48);
-    ui::SetCursorScreenPos({x - 160, y + 147});
-    ui::BeginChild("music options", {320, 56});
+    toggle("Music", musicEnabled, first);
+    toggle("SFX", sfxEnabled, second);
+    ui::SetCursorScreenPos({left, top + 376});
+    ui::BeginChild("music options", {inner, 56});
     audioChanged |= music_ui::picker("Background music", globalTrack);
     ui::EndChild();
     if (audioChanged)
@@ -485,10 +502,10 @@ Command GameUI::options() {
             {"MUSIC_ENABLED", musicEnabled ? "true" : "false"},
             {"SFX_ENABLED", sfxEnabled ? "true" : "false"},
             {"MUSIC_TRACK", LevelSet::track_reference(globalTrack)}});
-    const float backY = y + 214;
+    const float backY = top + 472;
     if (saveFailed)
-        centered(x, backY + 48, "Could not save settings to sokobox.ini", skin.gold, 15);
-    return button("Back", x - 160, backY, 320, 44, true) ? Command::Home : Command::None;
+        centered(width() / 2, backY + 52, "Could not save settings to sokobox.ini", skin.gold, 15);
+    return button("Back", width() / 2 - 160, backY, 320, 44, true) ? Command::Home : Command::None;
 }
 
 Command GameUI::replay_rows() {

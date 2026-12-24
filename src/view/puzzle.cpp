@@ -149,7 +149,6 @@ void Puzzle::advance(double dt, double tick_duration, bool running) {
         log_event(sprint ? Action::Sprint : Action::Walk);
     }
     // Poll edges once per frame, even when sprinting advances several ticks.
-    select_item();
     input(running);
     elapsed += dt;
     transition_time += dt * (running ? 2 : 1);
@@ -158,7 +157,7 @@ void Puzzle::advance(double dt, double tick_duration, bool running) {
         tick();
         // Resolve gates and completion before starting the next held move.
         // Never render the temporary idle tile between consecutive moves.
-        input(running);
+        apply_input(running);
     }
     if (!busy())
         transition_time = 0;
@@ -218,12 +217,35 @@ void Puzzle::use_nitro(usize x, usize y) {
 }
 
 void Puzzle::input(bool running) {
+    select_item();
+    // Buffer one tap during a transition. A later tap replaces it, so movement
+    // cannot build up a long queue while a gate is changing state.
+    if (ctrl_held || wait_for_release || pending_item >= 0)
+        pending_direction = -1;
+    else if (stepMode == StepMode::Single) {
+        const auto* keys = movement_keys(player.layout);
+        for (int i = 0; i < 4; ++i) {
+            if (IsKeyPressed(keys[i])) {
+                pending_direction = i;
+                break;
+            }
+        }
+    }
+    apply_input(running);
+}
+
+void Puzzle::apply_input(bool running) {
     if (!busy() && !solved && !expired) {
         if (pending_item >= 0) {
             use_item(static_cast<Item>(pending_item));
             pending_item = -1;
         } else if (!ctrl_held && !wait_for_release) {
-            begin_move(running);
+            if (stepMode == StepMode::Free)
+                begin_move(running);
+            else if (pending_direction >= 0) {
+                begin_move(running, pending_direction);
+                pending_direction = -1;
+            }
         }
     }
     world.set_player_running(running);
@@ -274,6 +296,7 @@ void Puzzle::undo() {
     items = entry.items;
     selection = no_selection;
     pending_item = -1;
+    pending_direction = -1;
     history.pop_back();
 }
 
