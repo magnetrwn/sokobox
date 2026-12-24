@@ -106,6 +106,7 @@ static void test_replays(IsometricView& iso, MergedTexture& merged, const std::s
     auto set = LevelSet::read("levels/test_demo_levels");
     auto level = set.levels[0];
     Puzzle game(level, iso, merged);
+    game.stepMode = StepMode::Single;
     constexpr double tick = .0375;
     auto frame = [&](int key, double dt, bool sprint = false) {
         direction = pressed = key;
@@ -135,7 +136,6 @@ static void test_replays(IsometricView& iso, MergedTexture& merged, const std::s
     check(library.entries.size() == 2 && library.entries[0].info.moves == 8, "Missing replay metadata");
     for (double dt : {1./144, 1./30, .67, 10.}) {
         Puzzle watch(level, iso, merged, nullptr, Replay::read(file));
-        watch.stepMode = StepMode::Free;
         watch.player.layout = MovementLayout::WQAS;
         direction = KEY_A;
         for (int i = 0; i < 2000 && !watch.finished(); ++i)
@@ -178,7 +178,6 @@ static void test_replays(IsometricView& iso, MergedTexture& merged, const std::s
     }
     nitro.advance(.3, tick, false);
     direction = KEY_D;
-    nitro.stepMode = StepMode::Free;
     nitro.advance(.5, tick, true);
     Puzzle watch(editor.level(), iso, merged, &editor.board(), nitro.completed_replay("Test"));
     watch.advance(5., tick, false);
@@ -732,6 +731,7 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     editor.paint(0, 6, 40); // Off-screen target keeps the puzzle active.
     Puzzle game(editor.level(), iso, merged, &editor.board());
     Puzzle single(editor.level(), iso, merged, &editor.board());
+    single.stepMode = StepMode::Single;
     direction = pressed = KEY_D;
     single.advance(.5, .04, true);
     pressed = KEY_NULL;
@@ -747,7 +747,6 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     check(single.moves == 3 && single.player.get_x() == 3 && single.player.get_y() == 3,
           "Single lost a quick turn during a step");
 
-    game.stepMode = StepMode::Free;
     auto pose = [&](float x, int frame) {
         Image actual = render(game.world, target);
         BeginTextureMode(target);
@@ -792,10 +791,43 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     check(game.moves == 8 && game.player.get_x() == 1, "Sprint undo crossed a tile boundary");
     pose(1, 0);
 
+    // The robot walks toward the player from the opposite direction. Both
+    // switch to the rolling row immediately, including mid-transition.
+    Editor chase(iso, merged);
+    chase.paint(1, 4, 55);
+    chase.paint(1, 1, robot_brush);
+    chase.paint(0, 6, 40);
+    Puzzle actors(chase.level(), iso, merged, &chase.board());
+    auto actor_pose = [&](int ticks, int playerFrame, int robotFrame) {
+        const float distance = float(ticks) / steps;
+        Image actual = render(actors.world, target);
+        BeginTextureMode(target);
+        ClearBackground(BLACK);
+        iso.draw_tile(3, robotFrame, {1, 1 + distance}, WorldElement::ROBOT_TINT);
+        iso.draw_tile(3, playerFrame, {1, 4 - distance});
+        EndTextureMode();
+        Image expected = LoadImageFromTexture(target.texture);
+        check(std::memcmp(actual.data, expected.data, actual.width * actual.height * 4) == 0,
+              "Robot walking direction or sprint animation differs from the atlas");
+        UnloadImage(expected);
+        UnloadImage(actual);
+    };
+    direction = KEY_W;
+    actors.advance(tick, tick, false);
+    actor_pose(1, 4, 8);
+    actors.advance(0, tick, true);
+    actor_pose(1, 13, 13);
+    actors.advance(tick / 2, tick, true);
+    actor_pose(2, 14, 14);
+    actors.advance(0, tick, false);
+    actor_pose(2, 5, 9);
+    actors.undo();
+    actors.advance(0, tick, true);
+    actor_pose(0, 12, 12);
+
     // A held push must wait for the gate animation before starting another move.
     Puzzle gate(LevelSet::read("levels/test_demo_levels").levels[0], iso, merged);
     direction = KEY_S;
-    gate.stepMode = StepMode::Free;
     gate.advance(steps * tick / 2, tick, true);
     check(gate.moves == 1 && gate.world.is_tile_moving() && !gate.world.is_player_moving(),
           "Continuous movement skipped the gate animation");

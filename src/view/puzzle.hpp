@@ -68,7 +68,7 @@ class Puzzle {
     const LevelInfo info;
     World world;
     ActionManager player;
-    StepMode stepMode = StepMode::Single;
+    StepMode stepMode = StepMode::Free;
     std::array<Circuit, 5> colors;
     std::array<GemCount, gem_types.size()> gems;
     GemCount pickups;

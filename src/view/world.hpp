@@ -318,7 +318,7 @@ private:
     WorldTransition player_transition;
     // The animation spans tile boundaries. Only a stop resets its phase.
     unsigned player_ticks = 0;
-    void update_player_frame();
+    void update_actor_frames();
     usize w, h;
     IsometricView& iso;
     mutable StaticTileCache cache_;
@@ -358,7 +358,7 @@ public:
 
     void move_player(const WorldTransition& tran) {
         player_transition = tran;
-        update_player_frame();
+        update_actor_frames();
     }
     void set_player_running(bool running);
     bool is_player_moving() const { return !player_transition.empty(); }

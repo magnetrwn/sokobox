@@ -112,10 +112,7 @@ void RobotMovement::animate(World& world, usize steps) const {
         end.push_end(body.sprite);
         const Point delta = to - body.start;
         const f32_2 increment{float(delta.x) / steps, float(delta.y) / steps};
-        auto moving = body.sprite;
-        if (moving.is_robot())
-            moving.stacked_tiles[0] = El::PLAYER_MOVING(increment, false).stacked_tiles[0];
         world.move_tile(WorldTransition({float(body.start.x), float(body.start.y)}, to.x, to.y,
-                                        increment, moving, end, steps));
+                                        increment, body.sprite, end, steps));
     }
 }

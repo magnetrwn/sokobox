@@ -373,8 +373,8 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     theme::apply(theme::load());
     if (util::cfg_string("Settings.Controls", "MOVEMENT", "WASD") == "WQAS")
         layout = MovementLayout::WQAS;
-    if (util::cfg_string("Settings.Controls", "STEPS", "Single") == "Free")
-        stepMode = StepMode::Free;
+    if (util::cfg_string("Settings.Controls", "STEPS", "Free") == "Single")
+        stepMode = StepMode::Single;
     globalTrack = LevelSet::global_track();
     musicEnabled = util::cfg_string("Settings.Audio", "MUSIC_ENABLED", "true") != "false";
     sfxEnabled = util::cfg_string("Settings.Audio", "SFX_ENABLED", "true") != "false";

@@ -95,7 +95,7 @@ void Editor::palette() {
         ui::PushID(id);
         auto pos = ui::GetCursorScreenPos();
         const bool actor = id == 55 || id == robot_brush;
-        float w = actor ? 206 : 38;
+        const float w = id == 55 ? 206 : 38;
         if (ui::InvisibleButton("block", {w, 38}, ImGuiButtonFlags_EnableNav))
             brush = id;
         bool hover = ui::IsItemHovered();
@@ -120,7 +120,7 @@ void Editor::palette() {
                 ui_sprite(iso.atlas_ref(0), id, pos.x + 19, pos.y + 19, 36);
             draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
         }
-        if (actor)
+        if (id == 55)
             label(pos.x + 48, pos.y + 10, block_name(id), hover && brush != id ? skin.navy : skin.cream);
         ui::PopID();
     };
@@ -280,7 +280,7 @@ void Editor::preview() {
                     label(bx + 3, by, std::to_string(cell.stack_size()), skin.gold);
                 }
                 if (x == int(l.x) && y == int(l.y))
-                    ui_sprite(iso.atlas_ref(IsometricView::PLAYER_ATLAS), 0, p.x,
+                    ui_sprite(iso.atlas_ref(IsometricView::PLAYER_ATLAS), item_frame() % 4, p.x,
                            p.y - (diamond ? IsometricView::sprite_lift(IsometricView::PLAYER_ATLAS, size) : 0.f),
                            diamond ? size : roundf(size * 0.88f));
             }

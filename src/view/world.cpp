@@ -229,12 +229,21 @@ void World::step_animations() {
         cache_.note_anim_step();
 }
 
-void World::update_player_frame() {
+void World::update_actor_frames() {
     auto& sprite = player_transition.elem;
     const unsigned frames = sprite.animation_steps[0];
-    const unsigned ticks_per_pose = sprite.stacked_tiles[0] == El::PLAYER_MOVE_FAST().stacked_tiles[0] ? 1 : 2;
+    const bool running = sprite.stacked_tiles[0] == El::PLAYER_MOVE_FAST().stacked_tiles[0];
+    const unsigned ticks_per_pose = running ? 1 : 2;
     if (frames)
         sprite.anim_step[0] = (player_ticks / ticks_per_pose) % frames;
+
+    // Robots move on the same ticks, but face their own direction when walking.
+    for (auto& t : tile_transitions) {
+        if (t.motion != WorldTransition::Motion::Move || !t.elem.is_robot())
+            continue;
+        t.elem.stacked_tiles[0] = El::PLAYER_MOVING(t.increment, running).stacked_tiles[0];
+        t.elem.anim_step[0] = sprite.anim_step[0];
+    }
 }
 
 void World::set_player_running(bool running) {
@@ -245,7 +254,7 @@ void World::set_player_running(bool running) {
     const auto sprite = El::PLAYER_MOVING(player_transition.increment, running);
     if (player_transition.elem.stacked_tiles[0] != sprite.stacked_tiles[0]) {
         player_transition.elem = sprite;
-        update_player_frame();
+        update_actor_frames();
     }
 }
 
@@ -265,11 +274,9 @@ void World::step_transitions() {
             const u8 frames = tran.elem.animation_steps[i];
             if (tran.elem.stacked_tiles[i] == SKIP || !frames)
                 continue;
-            // Keep the walk cadence across consecutive turns, like the player.
             if (tran.motion == WorldTransition::Motion::Move && tran.elem.is_robot(i))
-                tran.elem.anim_step[i] = ((player_ticks + 1) / 2) % frames;
-            else
-                tran.elem.anim_step[i] = (tran.elem.anim_step[i] + 1) % frames;
+                continue;
+            tran.elem.anim_step[i] = (tran.elem.anim_step[i] + 1) % frames;
         }
         advance(tran);
     }
@@ -279,7 +286,7 @@ void World::step_transitions() {
 
     if (!player_transition.empty()) {
         ++player_ticks;
-        update_player_frame();
+        update_actor_frames();
         advance(player_transition);
         if (player_transition.anim_steps_left == 0)
             player_transition.clear();
