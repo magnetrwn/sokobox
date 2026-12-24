@@ -18,6 +18,10 @@ for (const type of ['keydown', 'keypress', 'keyup']) {
     window.addEventListener(type, event => {
         if (dialog.open) event.stopImmediatePropagation();
         else if (event.ctrlKey && ['KeyS', 'KeyA', 'KeyD'].includes(event.code)) event.preventDefault();
+        // Cancel Firefox Quick Find on keypress. Cancelling keydown would
+        // also suppress the character event that GLFW passes to ImGui.
+        else if (type === 'keypress' && Module.editingText && !event.ctrlKey && !event.metaKey &&
+                 !event.altKey && (event.key === '/' || event.key === "'")) event.preventDefault();
     }, true);
 }
 // A real paste event provides clipboard text synchronously for ImGui's Ctrl+V.
