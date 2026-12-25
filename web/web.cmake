@@ -1,6 +1,8 @@
 target_sources(sokobox PRIVATE web/audio.cpp)
+# The editor grid can exceed 64K vertices in one ImGui draw list. WebGL 2
+# supports 32-bit indices but lacks desktop OpenGL's base-vertex draw calls.
 target_compile_definitions(sokobox PRIVATE SETTINGS_FILE="/sokobox/sokobox.ini"
-    PLATFORM_WEB GRAPHICS_API_OPENGL_ES3 IMGUI_IMPL_OPENGL_ES3)
+    PLATFORM_WEB GRAPHICS_API_OPENGL_ES3 IMGUI_IMPL_OPENGL_ES3 "ImDrawIdx=unsigned int")
 target_compile_options(sokobox PRIVATE -fexceptions)
 target_link_options(sokobox PRIVATE
     -fexceptions -sUSE_GLFW=3 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
