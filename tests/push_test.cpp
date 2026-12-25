@@ -59,8 +59,16 @@ static void move(Puzzle& game, int key) {
 }
 
 static void test_levels(IsometricView& iso, MergedTexture& merged) {
-    const auto set = LevelSet::read("levels/test_demo_levels");
-    check(set.levels.size() == 5 && set.levels[1].timeout == 120, "Missing starter levels");
+    const auto tutorial = LevelSet::read("levels/00_tutorial");
+    check(tutorial.levels.size() == 12 && tutorial.levels.back().name == "Switchyard",
+          "Missing Tutorial finale");
+    for (const auto& level : tutorial.levels) {
+        Puzzle puzzle(level, iso, merged);
+        check(level.playable() && puzzle.targets(), "Unplayable Tutorial level");
+    }
+
+    const auto set = LevelSet::read("../tests/fixtures/levels/mechanics");
+    check(set.levels.size() == 4 && set.levels[1].timeout == 120, "Missing mechanics fixtures");
     Puzzle first(set.levels[0], iso, merged);
     check(first.world.get(4, 3).stacked_tiles[0] == 45, "Red gate should start raised");
     move(first, KEY_S);
@@ -103,7 +111,7 @@ static void test_levels(IsometricView& iso, MergedTexture& merged) {
 }
 
 static void test_replays(IsometricView& iso, MergedTexture& merged, const std::string& root) {
-    auto set = LevelSet::read("levels/test_demo_levels");
+    auto set = LevelSet::read("../tests/fixtures/levels/mechanics");
     auto level = set.levels[0];
     Puzzle game(level, iso, merged);
     game.stepMode = StepMode::Single;
@@ -314,8 +322,8 @@ static void test_items(IsometricView& iso, MergedTexture& merged) {
 }
 
 static void test_gems(IsometricView& iso, MergedTexture& merged) {
-    auto set = LevelSet::read("levels/test_demo_levels");
-    const auto intermediate = LevelSet::read("levels/intermediate");
+    auto set = LevelSet::read("../tests/fixtures/levels/mechanics");
+    const auto intermediate = LevelSet::read("levels/01_intermediate");
     SetRandomSeed(42);
     Puzzle lockpicking(intermediate.levels.at(1), iso, merged);
     check(lockpicking.info.timeout == 480 && !lockpicking.info.hint.empty(),
@@ -514,7 +522,7 @@ static void test_opposite_gates(IsometricView& iso, MergedTexture& merged) {
 }
 
 static void test_undo(IsometricView& iso, MergedTexture& merged) {
-    const auto set = LevelSet::read("levels/test_demo_levels");
+    const auto set = LevelSet::read("../tests/fixtures/levels/mechanics");
     Puzzle game(set.levels[0], iso, merged);
     const auto& board = game.world;
     const std::vector<WorldElement> start(board.data(), board.data() + board.size());
@@ -754,7 +762,7 @@ static void test_editor(IsometricView& iso, MergedTexture& merged, const std::st
     move(coin, KEY_D);
     check(coin.solved && coin.world.get(2, 1).has_shadow(), "Saved pickup lost its shadow");
 
-    const auto starter = LevelSet::read("levels/test_demo_levels");
+    const auto starter = LevelSet::read("../tests/fixtures/levels/mechanics");
     loaded.open(starter);
     loaded.save(root);
     library.scan(root);
@@ -870,7 +878,7 @@ static void test_motion(IsometricView& iso, MergedTexture& merged, RenderTexture
     actor_pose(0, 12, 12);
 
     // A held push must wait for the gate animation before starting another move.
-    Puzzle gate(LevelSet::read("levels/test_demo_levels").levels[0], iso, merged);
+    Puzzle gate(LevelSet::read("../tests/fixtures/levels/mechanics").levels[0], iso, merged);
     direction = KEY_S;
     gate.advance(steps * tick / 2, tick, true);
     check(gate.moves == 1 && gate.world.is_tile_moving() && !gate.world.is_player_moving(),
