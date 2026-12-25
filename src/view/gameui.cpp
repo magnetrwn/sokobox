@@ -80,6 +80,29 @@ bool button(const char* label, float x, float y, float w, float h, bool primary 
     return pressed;
 }
 
+std::string clock_text(unsigned long long seconds) {
+    char value[32];
+    snprintf(value, sizeof(value), "%02llu:%02llu", seconds / 60, seconds % 60);
+    return value;
+}
+
+bool library_row(const std::string& title, const std::string& detail, const std::string& value) {
+    const auto pos = ui::GetCursorScreenPos();
+    const float right = pos.x + ui::GetContentRegionAvail().x;
+    const bool clicked = ui::Button("##row", {-1, 38});
+    if (ui::IsItemVisible()) {
+        auto* draw = ui::GetWindowDrawList();
+        const float valueX = right - 12 - text_width(value.c_str(), 16);
+        const float detailX = std::min(right - 198, valueX - 16 - text_width(detail.c_str(), 16));
+        draw->PushClipRect(pos, {detailX - 10, pos.y + 38}, true);
+        text(pos.x + 12, pos.y + 10, title, ui::GetColorU32(skin.cream));
+        draw->PopClipRect();
+        text(detailX, pos.y + 11, detail, ui::GetColorU32(skin.muted), 16);
+        text(valueX, pos.y + 11, value, ui::GetColorU32(skin.gold), 16);
+    }
+    return clicked;
+}
+
 void hue_slider(const char* label, float left, float track, float w, int& hue) {
     ui::PushID(label);
     rect(left - 3, track - 3, w + 6, 30, skin.ink);
@@ -522,25 +545,15 @@ Command GameUI::replay_rows() {
         for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
             const auto& entry = replays.entries[i];
             const auto& info = entry.info;
-            const auto pos = ui::GetCursorScreenPos();
-            const float w = ui::GetContentRegionAvail().x;
             ui::PushID(i);
-            if (ui::Button("##watch", {-1, 38})) {
+            if (library_row(info.level + "  /  " + info.set, std::to_string(info.moves) + " moves",
+                            clock_text(info.duration / 1000000))) {
                 replayIndex = i;
                 result = Command::Watch;
             }
             if (ui::IsItemHovered())
                 ui::SetTooltip("%s / %s\n%s", info.set.c_str(), info.level.c_str(), GetFileName(entry.path.c_str()));
             ui::PopID();
-            auto* draw = ui::GetWindowDrawList();
-            draw->PushClipRect(pos, {pos.x + w - 208, pos.y + 38}, true);
-            text(pos.x + 12, pos.y + 10, info.level + "  /  " + info.set, skin.cream);
-            draw->PopClipRect();
-            const int seconds = info.duration / 1000000;
-            char time[32];
-            snprintf(time, sizeof(time), "%02d:%02d", seconds / 60, seconds % 60);
-            text(pos.x + w - 198, pos.y + 10, std::to_string(info.moves) + " moves", skin.muted, 16);
-            text(pos.x + w - 74, pos.y + 10, time, skin.gold, 16);
         }
     }
     return result;
@@ -569,25 +582,36 @@ Command GameUI::levels(const LevelLibrary& library) {
         for (usize i = 0; i < library.sets.size(); ++i) {
             const auto& set = library.sets[i];
             ui::PushID(int(i));
+            if (i)
+                ui::Dummy({0, 12});
             ui::TextColored(ImColor(skin.mint), "%s    /    %s", set.display_name().c_str(), set.author.c_str());
-            ui::TextWrapped("%s", set.description.c_str());
-            ui::Dummy({0, 8});
+            if (!set.description.empty())
+                ui::TextWrapped("%s", set.description.c_str());
+            ui::Dummy({0, 4});
             for (const auto& level : set.levels) {
                 ui::PushID(int(level.id));
-                std::string tag = !level.valid        ? "Disabled"
-                                  : !level.playable() ? "Unsupported goal"
-                                  : level.timeout     ? std::to_string(level.timeout) + " sec"
-                                                      : "No time limit";
-                std::string label = std::to_string(level.id + 1) + "    " + level.name + "      /      " + tag;
+                const auto title = std::to_string(level.id + 1) + "  /  " + level.name;
+                const char* goal = !level.supported() ? "" : level.gem_goal() ? "Gems" : "Boxes";
+                const std::string status = !level.valid        ? "Disabled"
+                                           : !level.supported() ? "Unsupported goal"
+                                           : level.timeout      ? clock_text(level.timeout)
+                                                                : "No limit";
                 ui::BeginDisabled(!level.playable());
-                if (ui::Button(label.c_str(), {-1, 54})) {
+                if (library_row(title, goal, status)) {
                     setIndex = i;
                     levelIndex = level.id;
                     result = Command::Load;
                 }
                 ui::EndDisabled();
-                ui::TextWrapped("%s", level.description.c_str());
-                ui::Dummy({0, 14});
+                if (!level.description.empty() && ui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    ui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10, 7});
+                    ui::BeginTooltip();
+                    ui::PushTextWrapPos(460);
+                    ui::TextUnformatted(level.description.c_str());
+                    ui::PopTextWrapPos();
+                    ui::EndTooltip();
+                    ui::PopStyleVar();
+                }
                 ui::PopID();
             }
             ui::PopID();
