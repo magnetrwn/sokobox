@@ -199,43 +199,17 @@ void Editor::preview() {
     auto mouse = grid.inverse(io.MousePos.x, io.MousePos.y);
     int mx = int(floorf(mouse.x + 0.5f)), my = int(floorf(mouse.y + 0.5f));
     bool valid = hover && !board().is_oob(mx, my);
-    if (hover && (ui::IsMouseClicked(0) || ui::IsMouseClicked(1))) {
-        stroke = ui::IsMouseClicked(1) ? 1 : 0;
-        stackStroke = io.KeyShift;
-        strokeChanged = false;
-        lastCell = -1;
-    }
-    if (stroke != -1 && !ui::IsMouseDown(stroke))
-        stroke = -1;
-    if (!valid && stroke != -1)
-        stroke = -1;
-    if (valid && stroke != -1) {
-        int width = int(l.width), cell = my * width + mx;
-        int tile = stroke ? -1 : brush;
-        auto apply = [&](int x, int y) {
-            if (stackStroke) {
-                if (stack(x, y, tile, !strokeChanged))
-                    strokeChanged = true;
-            } else if (tile == WorldElement::SKIP) {
-                status = "Shift + left click to add a spacer.";
-            } else {
-                paint(x, y, tile, !strokeChanged);
-                strokeChanged = true;
-            }
-        };
-        if (lastCell == -1)
-            apply(mx, my);
-        else if (lastCell != cell) {
-            // Fill gaps between mouse samples without erasing a second tier
-            // just because the pointer stayed in the same cell.
-            int x0 = lastCell % width, y0 = lastCell / width;
-            int steps = tile == 55 ? 1 : std::max(abs(mx - x0), abs(my - y0));
-            for (int i = 1; i <= steps; ++i) {
-                double t = double(i) / steps;
-                apply(std::lround(x0 + (mx - x0) * t), std::lround(y0 + (my - y0) * t));
-            }
+    if (!stroke && hover && (ui::IsMouseClicked(0) || ui::IsMouseClicked(1))) {
+        begin_stroke(mx, my, ui::IsMouseClicked(1) ? -1 : brush, io.KeyCtrl, io.KeyShift);
+    } else if (stroke) {
+        const int button = stroke->tile < 0 ? ImGuiMouseButton_Right : ImGuiMouseButton_Left;
+        if (!IsWindowFocused())
+            stroke.reset();
+        else {
+            if (!hover && !stroke->rectangle)
+                mx = my = -1;
+            drag_stroke(mx, my, !ui::IsMouseDown(button));
         }
-        lastCell = cell;
     }
     auto* draw = ui::GetWindowDrawList();
     draw->PushClipRect({left, upper}, {right, lower}, true);
@@ -286,7 +260,21 @@ void Editor::preview() {
             }
     }
     draw->AddCallback(ui::GetPlatformIO().DrawCallback_SetSamplerLinear, nullptr);
-    if (valid)
+    if (stroke && stroke->rectangle) {
+        const auto area = selection(mx, my);
+        if (!area.empty()) {
+            auto corner = [&](float x, float y) {
+                const auto p = grid.project(x, y);
+                return ImVec2{p.x, p.y};
+            };
+            const auto a = corner(area.left - .5f, area.top - .5f);
+            const auto b = corner(area.right + .5f, area.top - .5f);
+            const auto c = corner(area.right + .5f, area.bottom + .5f);
+            const auto d = corner(area.left - .5f, area.bottom + .5f);
+            draw->AddQuadFilled(a, b, c, d, skin.cursor);
+            draw->AddQuad(a, b, c, d, skin.gold, 3);
+        }
+    } else if (valid)
         grid.cell(grid.project(mx, my), skin.cursor, skin.gold, 3);
     draw->PopClipRect();
     if (valid) {
@@ -482,7 +470,10 @@ Editor::Action Editor::draw() {
         else
             return Action::Test;
     }
-    if (button("Menu", w - 96, 13, 80) || IsKeyPressed(KEY_ESCAPE)) {
+    const bool menu = button("Menu", w - 96, 13, 80);
+    if (stroke && IsKeyPressed(KEY_ESCAPE))
+        stroke.reset();
+    else if (menu || IsKeyPressed(KEY_ESCAPE)) {
         if (dirty)
             status = "Unsaved workspace retained until exit.";
         return Action::Home;
@@ -531,10 +522,14 @@ Editor::Action Editor::draw() {
     auto& l = level();
     label(12, h - 24,
           std::to_string(l.width) + " x " + std::to_string(l.height) + (dirty ? "  * Unsaved" : ""), skin.muted);
-    if (io.KeyShift)
+    if (stroke && stroke->rectangle)
+        label(side + 12, h - 48, "Release to apply rectangle    Esc cancel", skin.gold);
+    else if (io.KeyCtrl)
+        label(side + 12, h - 48, "Ctrl + Left fill rectangle    Ctrl + Right clear rectangle", skin.gold);
+    else if (io.KeyShift)
         label(side + 12, h - 48, "Shift + Left stack    Shift + Right unstack", skin.gold);
     else
-        label(side + 12, h - 48, "Left place  Right clear cell  Shift stack  Wheel zoom", skin.muted);
+        label(side + 12, h - 48, "Left place  Right clear cell  Ctrl rectangle  Shift stack  Wheel zoom", skin.muted);
     std::string line =
         status.empty() ? (board().is_oob(l.x, l.y) ? "Place a player start." : set.name + "  /  " + l.name)
                        : status;

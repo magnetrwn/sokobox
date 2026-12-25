@@ -1,6 +1,7 @@
 #pragma once
 #include "puzzle.hpp"
 #include <memory>
+#include <optional>
 
 namespace audio { class TrackPlayer; }
 
@@ -36,11 +37,23 @@ class Editor {
     enum class Page { Board, Settings, Sequencer, Open, Confirm, Delete };
     Page page = Page::Board;
     LevelLibrary library;
-    int brush = 35, stroke = -1, lastCell = -1;
+    struct Stroke {
+        int tile = -1, x = 0, y = 0;
+        bool rectangle = false, stacking = false;
+        bool changed = false;
+        int lastCell = -1;
+    };
+    struct Bounds {
+        int left, top, right, bottom;
+        bool empty() const { return left > right || top > bottom; }
+    };
+    std::optional<Stroke> stroke;
+    Bounds selection(int x, int y);
+    void apply_brush(int x, int y);
+    int brush = 35;
     float zoom = 1;
     f32_2 pan = {};
     bool diamond = true, dirty = false;
-    bool stackStroke = false, strokeChanged = false;
     std::string status;
     LevelSet draft;
     int newWidth = 0, newHeight = 0, timeout = 0;
@@ -74,6 +87,8 @@ class Editor {
     void remove_level();
     void paint(usize x, usize y, int tile, bool startStroke = true);
     bool stack(usize x, usize y, int tile, bool startStroke = true);
+    void begin_stroke(int x, int y, int tile, bool rectangle, bool stacking);
+    void drag_stroke(int x, int y, bool released);
     void undo(bool redo = false);
     void open(const LevelSet& source);
     void save(const std::string& root);

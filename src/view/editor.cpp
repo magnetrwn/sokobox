@@ -23,7 +23,7 @@ void Editor::new_set() {
 void Editor::reset_view() {
     zoom = 1;
     pan = {};
-    stroke = lastCell = -1;
+    stroke.reset();
 }
 
 void Editor::select(usize index) {
@@ -101,6 +101,7 @@ void Editor::restore(const Snapshot& state) {
 }
 
 void Editor::undo(bool redo) {
+    stroke.reset();
     auto& from = redo ? future : history;
     auto& to = redo ? history : future;
     if (from.empty())
@@ -137,6 +138,72 @@ static WorldElement brush_cell(int tile) {
         return item;
     }
     return El(0, tile);
+}
+
+void Editor::begin_stroke(int x, int y, int tile, bool rectangle, bool stacking) {
+    stroke = Stroke{tile, x, y, rectangle, stacking};
+    drag_stroke(x, y, false);
+}
+
+Editor::Bounds Editor::selection(int x, int y) {
+    // Intersect after sorting the corners. Clamping both corners independently
+    // would paint a border cell for a drag entirely outside the board.
+    Bounds area{std::max(0, std::min(stroke->x, x)), std::max(0, std::min(stroke->y, y)),
+                std::min(int(level().width) - 1, std::max(stroke->x, x)),
+                std::min(int(level().height) - 1, std::max(stroke->y, y))};
+    // A level has one spawn. Don't clear every obstacle along the way.
+    if (stroke->tile == 55 && !area.empty()) {
+        area.left = area.right = std::clamp(x, area.left, area.right);
+        area.top = area.bottom = std::clamp(y, area.top, area.bottom);
+    }
+    return area;
+}
+
+void Editor::apply_brush(int x, int y) {
+    auto& s = *stroke;
+    if (s.stacking) {
+        if (stack(x, y, s.tile, !s.changed))
+            s.changed = true;
+    } else if (s.tile == WorldElement::SKIP) {
+        status = "Shift + left click to add a spacer.";
+    } else {
+        paint(x, y, s.tile, !s.changed);
+        s.changed = true;
+    }
+}
+
+void Editor::drag_stroke(int x, int y, bool released) {
+    if (!stroke)
+        return;
+    auto& s = *stroke;
+    if (s.rectangle) {
+        if (!released)
+            return;
+        const auto area = selection(x, y);
+        if (!area.empty())
+            for (int row = area.top; row <= area.bottom; ++row)
+                for (int col = area.left; col <= area.right; ++col)
+                    apply_brush(col, row);
+    } else if (board().is_oob(x, y)) {
+        // Resume on re-entry without connecting the two ends across the board.
+        s.lastCell = -1;
+    } else {
+        const int width = int(level().width), cell = y * width + x;
+        if (s.lastCell == -1)
+            apply_brush(x, y);
+        else if (s.lastCell != cell) {
+            // Fill gaps between samples without stacking twice in a stationary cell.
+            const int x0 = s.lastCell % width, y0 = s.lastCell / width;
+            const int steps = s.tile == 55 ? 1 : std::max(abs(x - x0), abs(y - y0));
+            for (int i = 1; i <= steps; ++i) {
+                const double t = double(i) / steps;
+                apply_brush(std::lround(x0 + (x - x0) * t), std::lround(y0 + (y - y0) * t));
+            }
+        }
+        s.lastCell = cell;
+    }
+    if (released)
+        stroke.reset();
 }
 
 void Editor::paint(usize x, usize y, int tile, bool startStroke) {

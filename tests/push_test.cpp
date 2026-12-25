@@ -579,6 +579,50 @@ static void test_undo(IsometricView& iso, MergedTexture& merged) {
     direction = KEY_S;
 }
 
+static void test_editor_strokes(IsometricView& iso, MergedTexture& merged) {
+    Editor editor(iso, merged);
+    auto& level = editor.level();
+    auto empty = [&](int x, int y) { return editor.board().get_ref(x, y).empty(); };
+    editor.paint(4, 0, 5);
+    for (int tile : {3, -1}) {
+        editor.begin_stroke(0, 0, tile, false, false);
+        editor.drag_stroke(2, 0, false);
+        editor.drag_stroke(3, -1, false);
+        editor.drag_stroke(6, 0, false);
+        editor.drag_stroke(8, 0, true);
+        for (int x = 0; x < 9; ++x)
+            check(empty(x, 0) == (x != 4 && (tile < 0 || (x > 2 && x < 6))), "Stroke missed re-entry or bridged a gap");
+    }
+    editor.undo();
+    check(!empty(0, 0) && !empty(8, 0), "Resumed erase split undo history");
+    editor.undo();
+    check(empty(0, 0) && empty(8, 0), "Resumed brush split undo history");
+    editor.undo();
+
+    editor.begin_stroke(3, 2, 15, true, false);
+    editor.drag_stroke(7, 6, false);
+    check(empty(3, 2) && level.x == 4, "Rectangle changed the board before release");
+    editor.drag_stroke(-5, -3, true);
+    for (int y = 0; y < 7; ++y)
+        for (int x = 0; x < 9; ++x)
+            check(empty(x, y) == (x > 3 || y > 2), "Incorrect reversed rectangle clipping");
+    editor.begin_stroke(0, 0, 19, true, true);
+    editor.drag_stroke(3, 2, true);
+    check(editor.board().get(3, 2).stack_size() == 2, "Rectangle did not stack");
+    editor.begin_stroke(-2, -3, -1, true, false);
+    editor.drag_stroke(12, 9, true);
+    check(level.x == USIZEMAX && empty(0, 0) && empty(3, 2), "Cross-board erase missed a stack or spawn");
+    editor.begin_stroke(-3, 0, 15, true, false);
+    editor.drag_stroke(-1, 6, true);
+    check(empty(0, 0), "Outside rectangle painted the border");
+    editor.undo();
+    check(level.x == 4 && editor.board().get(0, 0).stack_size() == 2 && !empty(3, 2),
+          "Empty rectangle consumed undo or erase was not one edit");
+    editor.begin_stroke(0, 0, 55, true, false);
+    editor.drag_stroke(2, 1, true);
+    check(level.x == 2 && level.y == 1 && !empty(0, 0), "Player rectangle cleared extra cells");
+}
+
 static void test_editor(IsometricView& iso, MergedTexture& merged, const std::string& root) {
     Editor editor(iso, merged);
     editor.set.name = "Workshop";
@@ -1150,6 +1194,7 @@ static void test_pushes(float size, const char* root) {
     if (size == 128) {
         test_levels(iso, merged);
         test_movement_layouts(iso, merged);
+        test_editor_strokes(iso, merged);
         test_items(iso, merged);
         test_gems(iso, merged);
         test_opposite_gates(iso, merged);

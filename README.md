@@ -106,6 +106,12 @@ Use **Undo** or press `Z` to take back one move or item use and all its effects 
 
 It is also possible to zoom the camera in and out with the scroll wheel, move the camera by moving the mouse while holding `LMB`, or reset it with `RMB`.
 
+## Editor brushes
+
+Drag with the left button to paint or the right button to clear whole cells. Hold **Shift** to add or remove a single layer. Leaving the grid pauses the stroke until you return.
+
+Hold **Ctrl** when starting a drag in the canvas to fill or clear a rectangle. Release the mouse button to apply the highlighted area, or press **Esc** to cancel. Both corners can be outside the board. Only tiles inside the board change, and **Undo** restores the whole stroke. **Ctrl + Shift** applies layer edits across the rectangle.
+
 ## Game Renderer
 
 The game is made using Raylib, which is bundled as a static library with its headers in `extern/lib/`. The isometric view is rendered in software, and various sprite atlases are loaded to provide the world elements and transitions.
