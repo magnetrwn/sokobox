@@ -11,6 +11,12 @@
 
 Extract the ZIP for your platform into a writable folder and run `sokobox` or `sokobox.exe`. Keep `sokobox.ini`, `res/` and `levels/` beside the executable. Back up your replays, edited levelsets and settings before replacing an installation.
 
+## UI fonts
+
+In `sokobox.ini`, set `REGULAR` and `CONDENSED` under `[Resources.Fonts]` to paths relative to the game directory, then restart. Menus use Roboto Regular. The HUD and editor use Roboto Condensed. To use one face throughout, set both paths to the same file. The Sequencer expression stays monospaced. A missing condensed file falls back to the regular face, and a missing regular file falls back to ImGui’s built-in font.
+
+Under `[Settings.Fonts]`, leave `OVERSAMPLE_H = 0` for automatic horizontal oversampling. Values from `1` to `3` set the sampling rate explicitly. Higher values use more font atlas space and can smooth glyph edges without changing text size.
+
 ## Replays
 
 Choose **Save Replay** after completing a level to keep that attempt. On desktop, recordings are saved as `.sbr` files in `replays/` beside `levels/` and `res/`. Copy files there to import them. Open **New Game → Replays** to watch a run. Use **Pause** or Space, cycle through 1×, 2×, 4× and 8×, or press R to restart playback.

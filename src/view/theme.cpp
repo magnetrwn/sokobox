@@ -1,4 +1,5 @@
 #include "theme.hpp"
+#include "util.hpp"
 #include <algorithm>
 #include <cmath>
 #ifdef __EMSCRIPTEN__
@@ -6,6 +7,30 @@
 #endif
 
 namespace theme {
+static Fonts faces{};
+const Fonts& fonts = faces;
+
+void load_fonts() {
+    auto& io = ImGui::GetIO();
+    ImFontConfig config;
+    config.Flags = ImFontFlags_NoLoadError;
+    const auto samples = util::cfg_string("Settings.Fonts", "OVERSAMPLE_H", "0");
+    if (samples.size() == 1 && samples[0] >= '1' && samples[0] <= '3')
+        config.OversampleH = samples[0] - '0';
+#ifdef __EMSCRIPTEN__
+    // Give small strokes extra coverage on narrow canvases.
+    config.RasterizerMultiply = 1.25f;
+#endif
+    faces.mono = io.Fonts->AddFontDefaultVector(&config);
+    auto load = [&](const char* key, const char* path, ImFont* fallback) {
+        const auto file = util::cfg_string("Resources.Fonts", key, path);
+        auto* font = io.Fonts->AddFontFromFileTTF(file.c_str(), ImGui::GetStyle().FontSizeBase, &config);
+        return font ? font : fallback;
+    };
+    io.FontDefault = load("REGULAR", "res/fonts/Roboto-Regular.ttf", faces.mono);
+    faces.condensed = load("CONDENSED", "res/fonts/Roboto_Condensed-Regular.ttf", io.FontDefault);
+}
+
 Tint::Tint(HSV target, HSV reference)
     : shift((target.hue - reference.hue) / 360.f),
       saturation(float(target.saturation) / reference.saturation),

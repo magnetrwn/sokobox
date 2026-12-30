@@ -106,8 +106,10 @@ void Editor::track_controls(audio::Track& track) {
                            (message.empty() ? 0.f : ui::GetTextLineHeightWithSpacing());
     const float remaining = std::max(160.f, ui::GetContentRegionAvail().y - reserved);
     const float waveHeight = std::clamp(roundf(remaining * 0.34f), 64.f, 150.f);
+    ui::PushFont(theme::fonts.mono, 0);
     changed |= ui::InputTextMultiline("##expression", &track.source, {-1, remaining - waveHeight},
                                       flags | ImGuiInputTextFlags_WordWrap);
+    ui::PopFont();
     if (changed || refreshTrack) {
         refreshTrack = false;
         trackError.clear();

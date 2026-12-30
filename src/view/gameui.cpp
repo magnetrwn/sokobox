@@ -401,12 +401,8 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     globalTrack = LevelSet::global_track();
     musicEnabled = util::cfg_string("Settings.Audio", "MUSIC_ENABLED", "true") != "false";
     sfxEnabled = util::cfg_string("Settings.Audio", "SFX_ENABLED", "true") != "false";
+    theme::load_fonts();
 #ifdef __EMSCRIPTEN__
-    // Give small strokes extra coverage when the canvas fits a narrow viewport.
-    ImFontConfig font;
-    font.PixelSnapH = true;
-    font.RasterizerMultiply = 1.25f;
-    io.Fonts->AddFontDefaultVector(&font);
     const char* glsl = "#version 300 es";
 #else
     const char* glsl = "#version 330";
@@ -738,7 +734,9 @@ Command GameUI::draw(const LevelLibrary& library, const Puzzle* puzzle) {
         command = levels(library);
         break;
     case Screen::Edit: {
+        ui::PushFont(theme::fonts.condensed, 0);
         auto action = editor.draw();
+        ui::PopFont();
         if (action == Editor::Action::Home)
             command = Command::Home;
         if (action == Editor::Action::Test)
@@ -746,7 +744,9 @@ Command GameUI::draw(const LevelLibrary& library, const Puzzle* puzzle) {
         break;
     }
     case Screen::Play:
+        ui::PushFont(theme::fonts.condensed, 0);
         command = hud(*puzzle);
+        ui::PopFont();
         break;
     }
     if (IsKeyPressed(KEY_ESCAPE) && screen != Screen::Main && screen != Screen::Edit)

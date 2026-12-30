@@ -3,6 +3,13 @@
 #include <raylib.h>
 
 namespace theme {
+struct Fonts {
+    ImFont* condensed;
+    ImFont* mono;
+};
+extern const Fonts& fonts;
+void load_fonts();
+
 struct HSV {
     int hue, saturation, value;
 };

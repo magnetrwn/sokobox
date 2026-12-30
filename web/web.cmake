@@ -15,3 +15,4 @@ install(FILES "${CMAKE_BINARY_DIR}/sokobox.js" "${CMAKE_BINARY_DIR}/sokobox.wasm
               "${CMAKE_BINARY_DIR}/sokobox.data" web/index.html web/style.css web/browser.js web/audio.js web/synth.js DESTINATION .)
 install(DIRECTORY web/vendor DESTINATION .)
 install(FILES static/res/LICENSE DESTINATION licenses RENAME LICENSE.art)
+install(FILES static/res/fonts/OFL.txt DESTINATION licenses RENAME LICENSE.roboto)
