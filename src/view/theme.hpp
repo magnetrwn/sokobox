@@ -4,11 +4,13 @@
 
 namespace theme {
 struct Fonts {
+    ImFont* regular;
     ImFont* condensed;
     ImFont* mono;
 };
 extern const Fonts& fonts;
 void load_fonts();
+void load_clean_fonts();
 
 struct HSV {
     int hue, saturation, value;

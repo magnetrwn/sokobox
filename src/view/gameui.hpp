@@ -9,6 +9,7 @@ class GameUI {
     const IsometricView& view;
     MenuScene scene;
     Editor& editor;
+    bool cleanFont = false;
     bool huesChanged = false, saveFailed = false;
     Command home();
     Command options();

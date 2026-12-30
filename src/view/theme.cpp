@@ -10,8 +10,7 @@ namespace theme {
 static Fonts faces{};
 const Fonts& fonts = faces;
 
-void load_fonts() {
-    auto& io = ImGui::GetIO();
+static ImFontConfig font_config() {
     ImFontConfig config;
     config.Flags = ImFontFlags_NoLoadError;
     const auto samples = util::cfg_string("Settings.Fonts", "OVERSAMPLE_H", "0");
@@ -21,14 +20,26 @@ void load_fonts() {
     // Give small strokes extra coverage on narrow canvases.
     config.RasterizerMultiply = 1.25f;
 #endif
-    faces.mono = io.Fonts->AddFontDefaultVector(&config);
+    return config;
+}
+
+void load_fonts() {
+    auto config = font_config();
+    config.PixelSnapH = true;
+    faces = {};
+    faces.mono = ImGui::GetIO().Fonts->AddFontDefaultVector(&config);
+}
+
+void load_clean_fonts() {
+    auto& io = ImGui::GetIO();
+    const auto config = font_config();
     auto load = [&](const char* key, const char* path, ImFont* fallback) {
         const auto file = util::cfg_string("Resources.Fonts", key, path);
         auto* font = io.Fonts->AddFontFromFileTTF(file.c_str(), ImGui::GetStyle().FontSizeBase, &config);
         return font ? font : fallback;
     };
-    io.FontDefault = load("REGULAR", "res/fonts/Roboto-Regular.ttf", faces.mono);
-    faces.condensed = load("CONDENSED", "res/fonts/Roboto_Condensed-Regular.ttf", io.FontDefault);
+    faces.regular = load("REGULAR", "res/fonts/Roboto-Regular.ttf", faces.mono);
+    faces.condensed = load("CONDENSED", "res/fonts/Roboto_Condensed-Regular.ttf", faces.regular);
 }
 
 Tint::Tint(HSV target, HSV reference)

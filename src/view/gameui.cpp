@@ -401,6 +401,7 @@ GameUI::GameUI(const IsometricView& iso, Editor& editor) : view(iso), scene(iso)
     globalTrack = LevelSet::global_track();
     musicEnabled = util::cfg_string("Settings.Audio", "MUSIC_ENABLED", "true") != "false";
     sfxEnabled = util::cfg_string("Settings.Audio", "SFX_ENABLED", "true") != "false";
+    cleanFont = util::cfg_string("Settings.Fonts", "CLEAN_FONT", "false") == "true";
     theme::load_fonts();
 #ifdef __EMSCRIPTEN__
     const char* glsl = "#version 300 es";
@@ -460,15 +461,19 @@ Command GameUI::options() {
     const float x = roundf((width() - w - gap - keyWidth) / 2);
     const float top = roundf(height() / 2) - 232;
     const float left = x + pad, inner = w - 2 * pad;
-    const float half = (inner - pad) / 2;
+    const float third = (inner - 2 * pad) / 3;
     const float choice = (inner - 100 - pad) / 2;
     const float first = left + 100, second = first + choice + pad;
     centered(x + w / 2, top - 40, "Options", skin.gold, 32);
     rect(x, top, w, 174, skin.panel);
-    if (button(follow ? "Follow player   ON" : "Follow player   OFF", left, top + 16, half, 36))
+    if (button(follow ? "Follow player ON" : "Follow player OFF", left, top + 16, third, 36))
         follow = !follow;
-    if (button(stats ? "Show FPS   ON" : "Show FPS   OFF", left + half + pad, top + 16, half, 36))
+    if (button(stats ? "Show FPS ON" : "Show FPS OFF", left + third + pad, top + 16, third, 36))
         stats = !stats;
+    if (button(cleanFont ? "Clean Font ON" : "Clean Font OFF", left + inner - third, top + 16, third, 36)) {
+        cleanFont = !cleanFont;
+        saveFailed = !util::save_settings("Settings.Fonts", {{"CLEAN_FONT", cleanFont ? "true" : "false"}});
+    }
 
     auto select = [&](const char* key, auto& current, auto value, const char* name, float at, float y) {
         if (button(name, at, y, choice, 36, current == value) && current != value) {
@@ -713,6 +718,12 @@ Command GameUI::hud(const Puzzle& p) {
 
 Command GameUI::draw(const LevelLibrary& library, const Puzzle* puzzle) {
     rlDrawRenderBatchActive();
+    // Load optional faces between frames while the atlas is unlocked.
+    if (cleanFont && !theme::fonts.regular)
+        theme::load_clean_fonts();
+    const bool compact = screen == Screen::Play || screen == Screen::Edit;
+    ui::GetIO().FontDefault = cleanFont ? (compact ? theme::fonts.condensed : theme::fonts.regular)
+                                       : theme::fonts.mono;
     frame_input();
     ui::SetNextWindowPos({0, 0});
     ui::SetNextWindowSize({width(), height()});
@@ -734,9 +745,7 @@ Command GameUI::draw(const LevelLibrary& library, const Puzzle* puzzle) {
         command = levels(library);
         break;
     case Screen::Edit: {
-        ui::PushFont(theme::fonts.condensed, 0);
         auto action = editor.draw();
-        ui::PopFont();
         if (action == Editor::Action::Home)
             command = Command::Home;
         if (action == Editor::Action::Test)
@@ -744,9 +753,7 @@ Command GameUI::draw(const LevelLibrary& library, const Puzzle* puzzle) {
         break;
     }
     case Screen::Play:
-        ui::PushFont(theme::fonts.condensed, 0);
         command = hud(*puzzle);
-        ui::PopFont();
         break;
     }
     if (IsKeyPressed(KEY_ESCAPE) && screen != Screen::Main && screen != Screen::Edit)

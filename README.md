@@ -13,7 +13,9 @@ Extract the ZIP for your platform into a writable folder and run `sokobox` or `s
 
 ## UI fonts
 
-In `sokobox.ini`, set `REGULAR` and `CONDENSED` under `[Resources.Fonts]` to paths relative to the game directory, then restart. Menus use Roboto Regular. The HUD and editor use Roboto Condensed. To use one face throughout, set both paths to the same file. The Sequencer expression stays monospaced. A missing condensed file falls back to the regular face, and a missing regular file falls back to ImGui’s built-in font.
+Sokobox uses ImGui’s built-in monospaced font by default. Turn on **Options → Clean Font** to use Roboto Regular in menus and Roboto Condensed in the HUD and editor. The switch takes effect immediately and saves `CLEAN_FONT` under `[Settings.Fonts]` in `sokobox.ini`.
+
+To customize Clean Font, set `REGULAR` and `CONDENSED` under `[Resources.Fonts]` to paths relative to the game directory, then restart. To use one face throughout, set both paths to the same file. The Sequencer expression stays monospaced. A missing condensed file falls back to the regular face, and a missing regular file falls back to ImGui’s built-in font.
 
 Under `[Settings.Fonts]`, leave `OVERSAMPLE_H = 0` for automatic horizontal oversampling. Values from `1` to `3` set the sampling rate explicitly. Higher values use more font atlas space and can smooth glyph edges without changing text size.
 
